@@ -18,8 +18,8 @@ test("filled notes are trimmed and appended", () => {
 test("offline app shell includes estimate helper scripts", () => {
   const serviceWorker = fs.readFileSync("./sw.js", "utf8");
   const index = fs.readFileSync("./index.html", "utf8");
-  assert.match(serviceWorker, /kaiwo-estimate-v54/);
-  assert.match(serviceWorker, /\/app\.jsx\?v=50/);
+  assert.match(serviceWorker, /kaiwo-estimate-v55/);
+  assert.match(serviceWorker, /\/app\.jsx\?v=51/);
   assert.match(serviceWorker, /\/note-utils\.js\?v=15/);
   assert.match(serviceWorker, /\/editable-text-utils\.js\?v=2/);
   assert.match(serviceWorker, /\/unit-utils\.js\?v=2/);
@@ -36,7 +36,7 @@ test("offline app shell includes estimate helper scripts", () => {
   assert.match(index, /flooring-rows-utils\.js\?v=1/);
   assert.match(index, /area-utils\.js\?v=2/);
   assert.match(index, /pdf-export-utils\.js\?v=7/);
-  assert.match(index, /app\.jsx\?v=50/);
+  assert.match(index, /app\.jsx\?v=51/);
 });
 
 test("estimate details provide shared desktop and mobile layouts", () => {
@@ -50,7 +50,7 @@ test("home toolbar provides a confirmed one-click draft reset", () => {
   assert.match(app, /function clearDraft\(\)/);
   assert.match(app, /window\.confirm\([^)]*清空/);
   assert.match(app, /localStorage\.removeItem\(draftKey\)/);
-  assert.match(app, /onClick=\{clearDraft\}>一鍵清空/);
+  assert.match(app, /onClick=\{clearDraft\}>新增空白估價單（一鍵清空）/);
 });
 
 test("every trade offers a direct-price single item", () => {

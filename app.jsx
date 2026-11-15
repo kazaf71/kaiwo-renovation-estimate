@@ -1219,7 +1219,7 @@ function App() {
         <span id="draft-status" role="status">草稿已儲存於本機</span>
         <button type="button" onClick={backupDraft}>備份草稿</button>
         <label className="draft-import">載入草稿<input type="file" accept="application/json,.json" onChange={importDraft} /></label>
-        <button type="button" onClick={clearDraft}>一鍵清空</button>
+          <button type="button" onClick={clearDraft}>新增空白估價單（一鍵清空）</button>
       </div>
 
       <nav className="trade-nav no-print" aria-label="估價工種">
