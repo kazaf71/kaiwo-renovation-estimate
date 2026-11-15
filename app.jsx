@@ -64,6 +64,11 @@ function backupDraft() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function clearDraft() {
+  if (!window.confirm("確定要一鍵清空目前所有估價資料嗎？清空後無法復原，建議先備份草稿。")) return;
+  localStorage.removeItem(draftKey);
+  location.reload();
+}
 async function importDraft(event) {
   const file = event.target.files[0];
   if (!file) return;
@@ -1159,6 +1164,7 @@ function App() {
         <span id="draft-status" role="status">草稿已儲存於本機</span>
         <button type="button" onClick={backupDraft}>備份草稿</button>
         <label className="draft-import">載入草稿<input type="file" accept="application/json,.json" onChange={importDraft} /></label>
+        <button type="button" onClick={clearDraft}>一鍵清空</button>
       </div>
 
       <nav className="trade-nav no-print" aria-label="估價工種">

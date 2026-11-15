@@ -18,8 +18,8 @@ test("filled notes are trimmed and appended", () => {
 test("offline app shell includes estimate helper scripts", () => {
   const serviceWorker = fs.readFileSync("./sw.js", "utf8");
   const index = fs.readFileSync("./index.html", "utf8");
-  assert.match(serviceWorker, /kaiwo-estimate-v52/);
-  assert.match(serviceWorker, /\/app\.jsx\?v=48/);
+  assert.match(serviceWorker, /kaiwo-estimate-v53/);
+  assert.match(serviceWorker, /\/app\.jsx\?v=49/);
   assert.match(serviceWorker, /\/note-utils\.js\?v=15/);
   assert.match(serviceWorker, /\/editable-text-utils\.js\?v=2/);
   assert.match(serviceWorker, /\/unit-utils\.js\?v=2/);
@@ -36,13 +36,21 @@ test("offline app shell includes estimate helper scripts", () => {
   assert.match(index, /flooring-rows-utils\.js\?v=1/);
   assert.match(index, /area-utils\.js\?v=2/);
   assert.match(index, /pdf-export-utils\.js\?v=7/);
-  assert.match(index, /app\.jsx\?v=48/);
+  assert.match(index, /app\.jsx\?v=49/);
 });
 
 test("estimate details provide shared desktop and mobile layouts", () => {
   const app = fs.readFileSync("./app.jsx", "utf8");
   assert.match(app, /estimate-detail-desktop hidden md:table/);
   assert.match(app, /estimate-detail-mobile md:hidden/);
+});
+
+test("home toolbar provides a confirmed one-click draft reset", () => {
+  const app = fs.readFileSync("./app.jsx", "utf8");
+  assert.match(app, /function clearDraft\(\)/);
+  assert.match(app, /window\.confirm\([^)]*清空/);
+  assert.match(app, /localStorage\.removeItem\(draftKey\)/);
+  assert.match(app, /onClick=\{clearDraft\}>一鍵清空/);
 });
 
 test("default woodwork catalog names the air-conditioner cover correctly", () => {
