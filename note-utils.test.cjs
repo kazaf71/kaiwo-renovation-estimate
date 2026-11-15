@@ -18,8 +18,8 @@ test("filled notes are trimmed and appended", () => {
 test("offline app shell includes estimate helper scripts", () => {
   const serviceWorker = fs.readFileSync("./sw.js", "utf8");
   const index = fs.readFileSync("./index.html", "utf8");
-  assert.match(serviceWorker, /kaiwo-estimate-v53/);
-  assert.match(serviceWorker, /\/app\.jsx\?v=49/);
+  assert.match(serviceWorker, /kaiwo-estimate-v54/);
+  assert.match(serviceWorker, /\/app\.jsx\?v=50/);
   assert.match(serviceWorker, /\/note-utils\.js\?v=15/);
   assert.match(serviceWorker, /\/editable-text-utils\.js\?v=2/);
   assert.match(serviceWorker, /\/unit-utils\.js\?v=2/);
@@ -36,7 +36,7 @@ test("offline app shell includes estimate helper scripts", () => {
   assert.match(index, /flooring-rows-utils\.js\?v=1/);
   assert.match(index, /area-utils\.js\?v=2/);
   assert.match(index, /pdf-export-utils\.js\?v=7/);
-  assert.match(index, /app\.jsx\?v=49/);
+  assert.match(index, /app\.jsx\?v=50/);
 });
 
 test("estimate details provide shared desktop and mobile layouts", () => {
@@ -51,6 +51,28 @@ test("home toolbar provides a confirmed one-click draft reset", () => {
   assert.match(app, /window\.confirm\([^)]*清空/);
   assert.match(app, /localStorage\.removeItem\(draftKey\)/);
   assert.match(app, /onClick=\{clearDraft\}>一鍵清空/);
+});
+
+test("every trade offers a direct-price single item", () => {
+  const app = fs.readFileSync("./app.jsx", "utf8");
+  for (const functionName of [
+    "addDirectCabinetItem",
+    "addDirectWoodItem",
+    "addDirectMasonryItem",
+    "addDirectPlumbingItem",
+    "addDirectPaintingItem",
+    "addDirectAirConditioningItem"
+  ]) {
+    assert.match(app, new RegExp(`const ${functionName} =`), `missing ${functionName}`);
+  }
+  assert.match(app, /pricingMode:\s*"direct"/);
+  assert.match(app, /新增地板單項（直接計價）/);
+  assert.match(app, /新增保護單項（直接計價）/);
+  assert.match(app, /清運單項（直接計價）/);
+  assert.match(app, /const addCleanupItem =/);
+  assert.match(app, /cleanupTotals\.map\(\(row\) =>/);
+  assert.match(app, /新增清運單項（直接計價）/);
+  assert.match(app, /新增單項（直接計價）/);
 });
 
 test("default woodwork catalog names the air-conditioner cover correctly", () => {

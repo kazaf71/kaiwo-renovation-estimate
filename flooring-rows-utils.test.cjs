@@ -29,7 +29,7 @@ test("flooring supports multiple independently editable area rows", () => {
 
 test("flooring page provides add and delete controls for area rows", () => {
   const app = fs.readFileSync("./app.jsx", "utf8");
-  assert.match(app, />新增地板區域<\/button>/);
+  assert.match(app, />新增地板單項（直接計價）<\/button>/);
   assert.match(app, /flooringTotals\.map\(\(row\) =>/);
   assert.match(app, /removeFloorRow/);
 });
