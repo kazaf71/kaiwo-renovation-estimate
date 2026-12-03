@@ -148,7 +148,7 @@
       if (closing.getBoundingClientRect().height < 850) units.splice(paymentIndex, units.length - paymentIndex, { node: closing.cloneNode(true) });
       closing.remove();
     }
-    let content, currentTable;
+    let content, currentTable, renderedFooter;
     let activeTradeRow = null;
     let activeAreaRow = null;
     const newPage = () => {
@@ -162,7 +162,7 @@
         const header = document.createElement("header");
         header.className = "continuation-head";
         const title = document.createElement("h1");
-        title.textContent = source.querySelector(".pdf-title").textContent + "（續）";
+        title.textContent = source.querySelector(".pdf-title").textContent;
         const label = document.createElement("span");
         label.className = "pdf-page-label";
         header.append(title, label);
@@ -171,6 +171,7 @@
       const pageFooter = footer.cloneNode(true);
       pageFooter.style.cssText = "position:absolute;bottom:34px;left:34px;right:34px;";
       page.append(pageFooter);
+      renderedFooter = pageFooter;
       host.append(page);
       pages.push(page);
       currentTable = null;
@@ -197,12 +198,20 @@
         return rows;
       };
       let inserted = append();
-      if (content.getBoundingClientRect().height > contentLimit) {
+      const fits = () => {
+        const bounds = content.getBoundingClientRect();
+        // Keep the totals together, using the real space above the footer.
+        // The date and other blocks still follow the regular page limit.
+        return unit.node?.matches(".totals")
+          ? bounds.bottom <= renderedFooter.getBoundingClientRect().top - 8
+          : bounds.height <= contentLimit;
+      };
+      if (!fits()) {
         inserted.forEach((node) => node.remove());
         if (currentTable && !currentTable.tBodies[0].rows.length) currentTable.remove();
         newPage();
         inserted = append(Boolean(unit.table));
-        if (content.getBoundingClientRect().height > contentLimit) throw new Error("單一項目內容超過一頁，請將過長的備註分成多個項目。");
+        if (!fits()) throw new Error("單一項目內容超過一頁，請將過長的備註分成多個項目。");
       }
       if (unit.table) {
         unit.rows.forEach((row) => {

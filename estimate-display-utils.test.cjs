@@ -317,10 +317,10 @@ test("published app includes one-click PDF assets and control", () => {
   const worker = fs.readFileSync("./sw.js", "utf8");
   const appSource = fs.readFileSync("./app.jsx", "utf8");
 
-  assert.match(index, /pdf-export-utils\.js\?v=8/);
+  assert.match(index, /pdf-export-utils\.js\?v=9-totals/);
   assert.match(index, /html2canvas\.min\.js/);
   assert.match(index, /jspdf\.umd\.min\.js/);
-  assert.match(worker, /pdf-export-utils\.js\?v=8/);
+  assert.match(worker, /pdf-export-utils\.js\?v=9-totals/);
   assert.match(worker, /html2canvas\.min\.js/);
   assert.match(worker, /jspdf\.umd\.min\.js/);
   assert.match(appSource, /下載 PDF/);
@@ -333,7 +333,8 @@ test("formal PDF fills the first page and uses a compact continuation header", (
   assert.match(appSource, /paginateRenderedPdf\(sheet\)/);
   assert.match(appSource, /pageIndex === 0/);
   assert.match(appSource, /continuation-head/);
-  assert.match(appSource, /formalTitle.*（續）/);
+  assert.doesNotMatch(appSource, /（續）/);
+  assert.doesNotMatch(fs.readFileSync("./pdf-export-utils.js", "utf8"), /（續）/);
   assert.match(appSource, /第 \$\{pageIndex \+ 1\} \/ \$\{pages\.length\} 頁/);
 });
 test("estimate item labels show the area before the item name", () => {

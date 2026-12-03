@@ -1308,7 +1308,7 @@ function App() {
           </tbody></table>
         ` : `
           <header class="continuation-head">
-            <h1>${xmlEscape(formalTitle)}（續）</h1>
+            <h1>裝修工程 估價表</h1>
             <span class="pdf-page-label">第 ${pageIndex + 1} / ${pages.length} 頁</span>
           </header>
         `;
