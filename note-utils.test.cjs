@@ -18,25 +18,10 @@ test("filled notes are trimmed and appended", () => {
 test("offline app shell includes estimate helper scripts", () => {
   const serviceWorker = fs.readFileSync("./sw.js", "utf8");
   const index = fs.readFileSync("./index.html", "utf8");
-  assert.match(serviceWorker, /kaiwo-estimate-v56/);
-  assert.match(serviceWorker, /\/app\.jsx\?v=51/);
-  assert.match(serviceWorker, /\/note-utils\.js\?v=15/);
-  assert.match(serviceWorker, /\/editable-text-utils\.js\?v=2/);
-  assert.match(serviceWorker, /\/unit-utils\.js\?v=3/);
-  assert.match(serviceWorker, /\/item-enabled-utils\.js\?v=1/);
-  assert.match(serviceWorker, /\/flooring-rows-utils\.js\?v=1/);
-  assert.match(serviceWorker, /\/area-utils\.js\?v=2/);
-  assert.match(serviceWorker, /\/estimate-display-utils\.js\?v=18/);
-  assert.match(serviceWorker, /\/pdf-export-utils\.js\?v=7/);
-  assert.match(index, /estimate-display-utils\.js\?v=18/);
-  assert.match(index, /note-utils\.js\?v=15/);
-  assert.match(index, /editable-text-utils\.js\?v=2/);
-  assert.match(index, /unit-utils\.js\?v=3/);
-  assert.match(index, /item-enabled-utils\.js\?v=1/);
-  assert.match(index, /flooring-rows-utils\.js\?v=1/);
-  assert.match(index, /area-utils\.js\?v=2/);
-  assert.match(index, /pdf-export-utils\.js\?v=7/);
-  assert.match(index, /app\.jsx\?v=51/);
+  const cachedPaths = new Set([...serviceWorker.matchAll(/"(\/[^"\r\n]*)"/g)].map(match => match[1]));
+  const localScripts = [...index.matchAll(/<script\b[^>]*\bsrc="(?!https?:\/\/)([^"]+)"/g)].map(match => match[1]);
+  assert.ok(localScripts.some(path => path.startsWith("unit-utils.js?")));
+  for (const path of localScripts) assert.ok(cachedPaths.has(`/${path}`), `${path} is missing from the offline cache`);
 });
 
 test("estimate details provide shared desktop and mobile layouts", () => {

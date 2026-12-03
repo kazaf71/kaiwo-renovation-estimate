@@ -116,6 +116,7 @@
     const pages = [];
     const style = source.querySelector("style");
     const footer = source.querySelector(".pdf-footer");
+    const contentLimit = source.querySelector(".contract-date") ? 998 : 1020;
     const units = [];
     for (const child of source.children) {
       if (child === style || child === footer) continue;
@@ -196,12 +197,12 @@
         return rows;
       };
       let inserted = append();
-      if (content.getBoundingClientRect().height > 1020) {
+      if (content.getBoundingClientRect().height > contentLimit) {
         inserted.forEach((node) => node.remove());
         if (currentTable && !currentTable.tBodies[0].rows.length) currentTable.remove();
         newPage();
         inserted = append(Boolean(unit.table));
-        if (content.getBoundingClientRect().height > 1020) throw new Error("單一項目內容超過一頁，請將過長的備註分成多個項目。");
+        if (content.getBoundingClientRect().height > contentLimit) throw new Error("單一項目內容超過一頁，請將過長的備註分成多個項目。");
       }
       if (unit.table) {
         unit.rows.forEach((row) => {
@@ -214,6 +215,8 @@
     }
     source.remove();
     pages.forEach((page, index) => {
+      const contractDate = page.querySelector(".contract-date");
+      if (contractDate) contractDate.style.cssText = "position:absolute;bottom:75px;right:34px;margin:0;";
       const signatures = page.querySelector(".pdf-signatures");
       if (signatures) signatures.style.cssText = "position:absolute;bottom:70px;left:34px;right:34px;margin-top:0;";
       page.querySelector(".pdf-page-label").textContent = `第 ${index + 1} / ${pages.length} 頁`;

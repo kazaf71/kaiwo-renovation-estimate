@@ -8,6 +8,11 @@
   const enabledSubtotal = (row, subtotal, emptySubtotal) => isItemEnabled(row) ? subtotal : emptySubtotal;
   const mergeImportedDraft = (currentDraft, importedDraft) => {
     const merged = { ...currentDraft, ...importedDraft };
+    const perEstimate = {customerName:"", customerPhone:"", contractTotalOverride:"", contractOverrides:{},
+      includeSigning:false, includeRepresentative:false};
+    for (const [key, fallback] of Object.entries(perEstimate)) {
+      if (Object.hasOwn(currentDraft, key) && !Object.hasOwn(importedDraft, key)) merged[key] = fallback;
+    }
     if (!Object.hasOwn(importedDraft, "cleanupEnabled")) merged.cleanupEnabled = true;
     return merged;
   };

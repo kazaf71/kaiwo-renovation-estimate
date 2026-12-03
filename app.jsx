@@ -17,7 +17,8 @@ const {
   formatCabinetQuantity,
   formatCabinetRowQuantity,
   formatEstimateItemName,
-  formatProjectLocation,
+  buildEstimateBasicInfo,
+  buildEstimateHeaderRows,
   groupEstimateRowsByTradeAndArea,
   isPricedItem,
   toEstimateDetailCells,
@@ -92,6 +93,7 @@ async function importDraft(event) {
       if (!Object.hasOwn(savedDraft, key)) continue;
       const expected = savedDraft[key];
       if (Array.isArray(expected) ? !Array.isArray(value) : typeof value !== typeof expected && !(typeof expected === "number" && typeof value === "string")) throw new Error();
+      if (key === "contractOverrides" && (!value || Array.isArray(value) || Object.values(value).some(amount => typeof amount !== "string" && typeof amount !== "number"))) throw new Error();
       clean[key] = value;
     }
     if (!Array.isArray(draft.data.cleanupRows) && Object.keys(draft.data).some((key) => key.startsWith("cleanup"))) {
@@ -247,7 +249,175 @@ function ItemEnabledToggle({ enabled, onChange }) {
 const WorkspaceContext = React.createContext("基本資料");
 const workSections = ["基本資料", "需要估價的區域", "櫃體工程估價", "木作工程估價", "地板工程", "土水工程估價", "保護工程", "清運廢棄物工程", "水電工程估價", "油漆工程估價", "空調工程估價", "自訂工程", "付款方式"];
 
-function Card({ title, children, defaultOpen = true }) {
+const inquiryHeaders = ["編號", "施工區域", "項目", "數量", "單位", "單價", "廠商備註"];
+const inquiryCompanyName = "楷沃室內裝修有限公司";
+const inquiryWhite = "#ffffff";
+const inquiryGray = "#f2f2f2";
+const inquiryAlignment = (index, header = false) =>
+  header && index === 5 ? "center" : index === 3 || index === 4 ? "right" : "left";
+const isInquiryGroupStart = row => /^\d+-1$/.test(row[0]);
+const isGrayInquiryGroup = row => Number(/^(\d+)-\d+$/.exec(row[0])?.[1]) % 2 === 0;
+function inquiryCells(rows, areaOrder = []) {
+  if (!rows.length) return Array.from({length: 4}, () => inquiryHeaders.map(() => ""));
+  const groups = new Map();
+  rows.forEach(row => {
+    const area = String(row.area ?? "").trim() || "未填區域";
+    if (!groups.has(area)) groups.set(area, []);
+    groups.get(area).push(row);
+  });
+  const areas = [...new Set(["客廳", ...areaOrder, ...groups.keys()])].filter(area => groups.has(area));
+  return areas.flatMap((area, groupIndex) => groups.get(area).map(({name, qty, unit}, itemIndex) =>
+    [`${groupIndex + 1}-${itemIndex + 1}`, area, name, qty, unit, "", ""]));
+}
+
+async function inquiryOds(title, rows, Zip) {
+  const esc = value => String(value).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const rowXml = (row, style = "body") => "<table:table-row>" + row.map((value, index) => {
+    const type = typeof value === "number" ? `office:value-type="float" office:value="${value}"`
+      : value ? 'office:value-type="string"' : "";
+    const align = inquiryAlignment(index, style === "heading");
+    const alignment = align === "center" ? ' text:style-name="inquiryCenter"'
+      : align === "right" ? ' text:style-name="inquiryRight"' : "";
+    return `<table:table-cell table:style-name="${style}" ${type}>${value === "" ? "" : `<text:p${alignment}>${esc(value)}</text:p>`}</table:table-cell>`;
+  }).join("") + "</table:table-row>";
+  const textWidth = value => String(value).split(/\r?\n/).reduce((max, line) =>
+    Math.max(max, Array.from(line).reduce((width, char) => width + (char.charCodeAt(0) > 255 ? 0.33 : 0.2), 0)), 0);
+  const fit = (index, limit) => Math.min(limit, rows.reduce((width, row) =>
+    Math.max(width, textWidth(row[index])), textWidth(inquiryHeaders[index])) + 0.22);
+  const numberWidth = fit(0, 2.6);
+  const areaWidth = fit(1, 3.7);
+  const quantityWidth = fit(3, 3);
+  const widths = [numberWidth, areaWidth, 7.2, quantityWidth, 1.5, 2.2, 12.9 - numberWidth - areaWidth - quantityWidth];
+  const fullWidthRow = value => `<table:table-row><table:table-cell table:number-columns-spanned="${inquiryHeaders.length}" office:value-type="string"><text:p>${esc(value)}</text:p></table:table-cell><table:covered-table-cell table:number-columns-repeated="${inquiryHeaders.length - 1}"/></table:table-row>`;
+  const bodyStyle = (name, background, groupStart = false) =>
+    `<style:style style:name="${name}" style:family="table-cell"><style:table-cell-properties fo:background-color="${background}" fo:border="0.5pt solid #cccccc"${groupStart ? ' fo:border-top="1pt solid #808080"' : ""} fo:wrap-option="wrap"/><style:text-properties fo:font-size="9pt" style:font-size-asian="9pt"/></style:style>`;
+  const content = `<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.2">
+<office:automatic-styles>
+${widths.map((width, i) => `<style:style style:name="col${i}" style:family="table-column"><style:table-column-properties style:column-width="${width.toFixed(2)}cm"/></style:style>`).join("")}
+<style:style style:name="inquiryRight" style:family="paragraph"><style:paragraph-properties fo:text-align="end"/></style:style>
+<style:style style:name="inquiryCenter" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>
+${bodyStyle("body", inquiryWhite)}${bodyStyle("bodyGray", inquiryGray)}
+${bodyStyle("groupStart", inquiryWhite, true)}${bodyStyle("groupStartGray", inquiryGray, true)}
+<style:style style:name="heading" style:family="table-cell"><style:table-cell-properties fo:background-color="#303030"/><style:text-properties fo:color="#ffffff" fo:font-weight="bold" fo:font-size="9pt" style:font-size-asian="9pt"/></style:style>
+</office:automatic-styles><office:body><office:spreadsheet><table:table table:name="詢價表">
+${widths.map((_, i) => `<table:table-column table:style-name="col${i}"/>`).join("")}
+${fullWidthRow(inquiryCompanyName)}${fullWidthRow(title)}
+${rowXml(inquiryHeaders, "heading")}${rows.map(row => rowXml(row, (isInquiryGroupStart(row) ? "groupStart" : "body") + (isGrayInquiryGroup(row) ? "Gray" : ""))).join("")}
+</table:table></office:spreadsheet></office:body></office:document-content>`;
+  const mime = "application/vnd.oasis.opendocument.spreadsheet";
+  const zip = new Zip();
+  zip.file("mimetype", mime, {compression: "STORE"});
+  zip.file("content.xml", content);
+  zip.file("META-INF/manifest.xml", `<?xml version="1.0" encoding="UTF-8"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2"><manifest:file-entry manifest:full-path="/" manifest:media-type="${mime}" manifest:version="1.2"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>`);
+  return zip.generateAsync({type: "uint8array", compression: "DEFLATE"});
+}
+
+function inquiryPdf(title, rows, Pdf) {
+  const pdf = new Pdf({orientation: "portrait", unit: "mm", format: "a4", compress: true});
+  const canvas = document.createElement("canvas");
+  canvas.width = 1240;
+  canvas.height = 1754;
+  const ctx = canvas.getContext("2d");
+  const font = ' "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+  const padding = index => [0, 1, 3].includes(index) ? 8 : 10;
+  const fit = (index, limit) => {
+    ctx.font = "bold 21px" + font;
+    const headerWidth = ctx.measureText(inquiryHeaders[index]).width;
+    ctx.font = "22px" + font;
+    const width = rows.reduce((max, row) => String(row[index]).split(/\r?\n/)
+      .reduce((largest, line) => Math.max(largest, ctx.measureText(line).width), max), headerWidth);
+    return Math.min(limit, Math.ceil(width) + padding(index) * 2);
+  };
+  const numberWidth = fit(0, 130), areaWidth = fit(1, 170), quantityWidth = fit(3, 135);
+  const widths = [numberWidth, areaWidth, 329, quantityWidth, 75, 130, 586 - numberWidth - areaWidth - quantityWidth];
+  const drawCellText = (text, x, baseline, index, header = false) => {
+    const inset = padding(index);
+    const align = inquiryAlignment(index, header);
+    ctx.textAlign = align;
+    const anchor = align === "center" ? x + widths[index] / 2 : align === "right" ? x + widths[index] - inset : x + inset;
+    ctx.fillText(text, anchor, baseline, widths[index] - inset * 2);
+  };
+  let y, pages = 0;
+  const startPage = () => {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#444"; ctx.font = "bold 22px" + font;
+    ctx.fillText(inquiryCompanyName, 60, 63, 1120);
+    ctx.fillStyle = "#222"; ctx.font = "bold 34px" + font;
+    ctx.fillText(title, 60, 108, 1120);
+    ctx.font = "20px" + font;
+    ctx.fillText("請廠商填寫單價及備註後回傳。", 60, 144);
+    ctx.fillStyle = "#303030"; ctx.fillRect(60, 164, 1120, 52);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 21px" + font;
+    let x = 60;
+    inquiryHeaders.forEach((label, index) => { drawCellText(label, x, 198, index, true); x += widths[index]; });
+    ctx.font = "22px" + font;
+    y = 216;
+  };
+  const finishPage = () => {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#555"; ctx.font = "22px" + font;
+    ctx.fillText(`第 ${pages + 1} 頁`, 1060, 1708);
+    if (pages++) pdf.addPage();
+    pdf.addImage(canvas, "PNG", 0, 0, 210, 297, undefined, "FAST");
+  };
+  const wrap = (value, width) => String(value).split(/\r?\n/).flatMap(paragraph => {
+    const lines = [];
+    let current = "";
+    for (const char of paragraph) {
+      if (current && ctx.measureText(current + char).width > width) { lines.push(current); current = ""; }
+      current += char;
+    }
+    return [...lines, current];
+  });
+  startPage();
+  rows.forEach(row => {
+    const cells = row.map((value, i) => wrap(value, widths[i] - padding(i) * 2));
+    const lineCount = Math.max(...cells.map(lines => lines.length));
+    for (let offset = 0; offset < lineCount;) {
+      const capacity = Math.floor((1640 - y - 24) / 34);
+      if (capacity < 1) { finishPage(); startPage(); continue; }
+      const count = Math.min(capacity, lineCount - offset);
+      const height = 24 + count * 34;
+      ctx.fillStyle = isGrayInquiryGroup(row) ? inquiryGray : inquiryWhite;
+      ctx.fillRect(60, y, 1120, height);
+      let x = 60;
+      cells.forEach((lines, index) => {
+        ctx.strokeStyle = "#aaa"; ctx.strokeRect(x, y, widths[index], height);
+        ctx.fillStyle = "#222";
+        lines.slice(offset, offset + count).forEach((value, j) => drawCellText(value, x, y + 36 + j * 34, index));
+        x += widths[index];
+      });
+      if (offset === 0 && isInquiryGroupStart(row)) {
+        ctx.fillStyle = "#808080"; ctx.fillRect(60, y, 1120, 2);
+      }
+      offset += count;
+      y += height;
+    }
+  });
+  finishPage();
+  return pdf;
+}
+
+function inquiryItems(rows, getName, getQuantity = row => row.qty) {
+  return rows.filter(isItemEnabled).flatMap(row => {
+    const name = String(getName(row) ?? "").trim();
+    const qty = Number(getQuantity(row));
+    if (!name || !Number.isFinite(qty) || qty <= 0) return [];
+    return [{area: row.area || "", name, qty, unit: row.unit || ""}];
+  });
+}
+
+function InquiryButtons({onInquiry}) {
+  return <>{["PDF", "ODS"].map(format => <button key={format}
+    className="rounded border border-coffee/25 px-3 py-2 text-sm font-bold" type="button"
+    onClick={() => onInquiry(format)}>匯出詢價表（{format}）</button>)}</>;
+}
+
+function Card({ title, children, defaultOpen = true, onInquiry }) {
   const active = React.useContext(WorkspaceContext);
   return (
     <details open={true} hidden={active !== title} className="work-panel print-card rounded-lg border border-coffee/15 bg-creamSoft shadow-md shadow-coffee/5">
@@ -255,33 +425,26 @@ function Card({ title, children, defaultOpen = true }) {
         <h2 className="text-lg font-black text-coffee">{title}</h2>
         <span className="rounded-md bg-wood/35 px-2.5 py-1 text-xs font-bold text-coffee">展開／收合</span>
       </summary>
-      <div className="border-t border-coffee/10 p-4">{children}</div>
+      <div className="border-t border-coffee/10 p-4">
+        {onInquiry && <div className="no-print mb-3 flex flex-wrap justify-end gap-2">
+          <InquiryButtons onInquiry={onInquiry} />
+        </div>}
+        {children}
+      </div>
     </details>
   );
 }
 
 function App() {
+  const [contractPreviewMode, setContractPreviewMode] = React.useState(null);
   const [completionDate, setCompletionDate] = useDraftState("completionDate", "");
-  const estimateTerms = [
-    "估價單未列之工程項目，如有追加、減作或變更，另立追加工程單報價。",
-    "本報價單各工程項目以未稅金額列示。",
-    "本報價自報價日起有效30日，逾期如材料或人工成本調整，得重新報價。",
-    "拆除或施工後，如發現漏水、壁癌、管線老化、結構異常或其他事前無法確認之問題，相關修繕費用另行報價。",
-    "因業主變更、追加工程、材料延遲、社區施工限制或不可抗力因素影響施工，工期得依實際情況順延。",
-    "材料如遇停產、缺貨或交期異常，經雙方確認後得更換同等級材料，相關價差另行增減。",
-    "完工後由雙方進行驗收，如有屬本工程施工範圍之缺失，施工方於合理期限內進行修繕。",
-    "工程保固一年，限施工所造成之非人為瑕疵；正常耗損、使用不當、第三方施工或自行修改所造成之損壞，不在保固範圍內。",
-    "社區管理費、裝修保證金、政府規費、審查或專業簽證等費用，如未列於估價單內則另計。",
-    "工程款如逾期未支付，施工方得暫停施工，因此造成之工期延誤得順延。",
-    "本估價單、施工圖、追加工程單及雙方以書面或可供保存之訊息確認內容，均可作為施工及工程結算依據。",
-    "業主自行購買之材料、設備，或另行委託其他廠商施工，其品質、交期及保固由原供應商或施工廠商負責。"
-  ];
+  const [contractTotalOverride, setContractTotalOverride] = useDraftState("contractTotalOverride", "");
+  const [contractOverrides, setContractOverrides] = useDraftState("contractOverrides", {});
+  const [includeSigning, setIncludeSigning] = useDraftState("includeSigning", false);
+  const [includeRepresentative, setIncludeRepresentative] = useDraftState("includeRepresentative", false);
   const [paymentStages, setPaymentStages] = useDraftState("paymentStages", []);
   const paymentLines = buildPaymentLines(paymentStages);
   const paymentTotal = paymentStages.filter((stage) => stage.name.trim()).reduce((sum, stage) => sum + Number(stage.percent || 0), 0);
-  const paymentOutput = paymentLines.length ? paymentLines : ["簽約訂金為工程款總額5%，其餘款項依雙方約定之工程進度節點支付。"];
-  const paymentNotes = ["付款方式", ...paymentOutput, ...(completionDate ? [`預計完工日：${completionDate}`] : [])];
-  const formalNotes = [...estimateTerms.map((term, i) => `${i + 1}. ${term}`), ...paymentNotes];
   const updatePaymentStage = (id, patch) => {
     setPaymentStages((stages) => stages.map((stage) => stage.id === id ? {...stage, ...patch} : stage));
   };
@@ -294,9 +457,12 @@ function App() {
   const customTotals = customTrades.map((trade) => ({...trade, subtotal: trade.rows.reduce((sum, row) => addPair(sum, enabledSubtotal(row, actualPricedPair(row.qty, row.price), pair())), pair())}));
   const customTotal = customTotals.reduce((sum, trade) => addPair(sum, trade.subtotal), pair());
   const [projectName, setProjectName] = useDraftState("projectName", "");
+  const [customerName, setCustomerName] = useDraftState("customerName", "");
   const [projectLocation, setProjectLocation] = useDraftState("projectLocation", "");
+  const [customerPhone, setCustomerPhone] = useDraftState("customerPhone", "");
   const { summaryTitle, formalTitle } = buildEstimateTitles(projectName, pricing.brand.name);
-  const projectLocationText = formatProjectLocation(projectLocation);
+  const basicInfo = React.useMemo(() => buildEstimateBasicInfo({projectName, projectLocation, customerName, customerPhone}),
+    [projectName, projectLocation, customerName, customerPhone]);
   const [selectedAreas, setSelectedAreas] = useDraftState("selectedAreas", []);
   const [customAreas, setCustomAreas] = useDraftState("customAreas", []);
   const [newArea, setNewArea] = React.useState("");
@@ -430,6 +596,16 @@ function App() {
   const managementRate = Number(managementPercent || 0) / 100;
   const managementTotal = managementRate > 0 ? pair(grandTotal.low * managementRate, grandTotal.high * managementRate) : pair();
   const finalTotal = [grandTotal, invoiceTotal, managementTotal].reduce(addPair, pair());
+  const customerContract = (now = new Date()) => buildContractDocument({
+    total: previewNumber(contractTotalOverride) ?? Math.round(finalTotal.high), totalLabel: finalTotalLabel,
+    stages: paymentStages, overrides: contractOverrides, includeSigning, includeRepresentative,
+    customerName, customerPhone, contractorPhone: pricing.brand.phone, now
+  });
+  const contractPaymentNote = contract => contract.payments.length ? contractPaymentInstruction : "簽約訂金及各期工程款依雙方約定支付。";
+  const contractCompletion = completionDate ? `預計完工日：${completionDate}` : "";
+  const signingTextLines = signing => signing ? ["立約雙方簽署", "甲方｜屋主",
+    ...signing.owner.map(([label,value]) => `${label}：${value || "________________"}`), "乙方｜承攬人",
+    ...signing.contractor.map(([label,value]) => `${label}：${value || "________________"}`)] : [];
   const hasAmount = (range) => Number(range.low || 0) !== 0 || Number(range.high || 0) !== 0;
 
   const updateCabinet = (id, patch) => {
@@ -629,11 +805,11 @@ function App() {
     : `  - ${row.area}｜${row.customText} × ${row.qty}${row.unit} × ${actualUnitPriceText(row.actualUnitPrice)}：NT$ ${moneyRange(row.subtotal)}`;
 
   const summaryText = React.useMemo(() => {
+    const contract = customerContract();
     const lines = [
       summaryTitle,
       `${pricing.brand.name}｜${pricing.brand.positioning}`,
-      `工程地點：${projectLocationText}`,
-      `LINE：${pricing.brand.line}｜電話：${pricing.brand.phone}`,
+      ...basicInfo.map(([label, value]) => `${label}：${value}`),
       ``,
       `估價區域：${selectedAreas.join("、") || "未選擇"}`,
       ``,
@@ -659,12 +835,19 @@ function App() {
       ...(managementRate > 0 ? [`監管費（${managementPercent}%）：NT$ ${moneyRange(managementTotal)}`] : []),
       ...(invoiceNeeded ? [`發票稅金（5%）：NT$ ${moneyRange(invoiceTotal)}`] : []),
       `${finalTotalLabel}：NT$ ${moneyRange(finalTotal)}`,
-      ...paymentNotes,
+      `估價條款與說明`,
+      ...contract.clauses,
+      `款項期別`,
+      ...contract.payments.map(row => row.join("｜")),
+      contractPaymentNote(contract),
+      ...(contractCompletion ? [contractCompletion] : []),
+      ...signingTextLines(contract.signing),
       ``,
-      `免責說明：此為線上初估金額，實際報價仍需依現場丈量、材質選擇、施工條件與圖面內容為準。`
+      `免責說明：此為線上初估金額，實際報價仍需依現場丈量、材質選擇、施工條件與圖面內容為準。`,
+      `日期：${contract.date}`
     ];
     return lines.join("\n");
-  }, [completionDate, paymentStages, summaryTitle, projectLocationText, customTrades, selectedAreas, cabinetTotal, woodTotal, flooringTotal, flooringTotals, masonryTotal, masonryTotals, protectionTotal, protectionRows, cleanupTotal, cleanupTotals, plumbingExtraTotal, plumbingTotal, plumbingExtraTotals, paintingExtraTotal, paintingTotal, paintingExtraTotals, airConditioningTotal, airConditioningTotals, estimateNoteText, comparisonSafeMode, grandTotal, managementRate, managementPercent, managementTotal, invoiceNeeded, invoiceTotal, finalTotal]);
+  }, [completionDate, paymentStages, contractTotalOverride, contractOverrides, includeSigning, includeRepresentative, customerName, customerPhone, summaryTitle, basicInfo, customTrades, selectedAreas, cabinetTotal, woodTotal, flooringTotal, flooringTotals, masonryTotal, masonryTotals, protectionTotal, protectionRows, cleanupTotal, cleanupTotals, plumbingExtraTotal, plumbingTotal, plumbingExtraTotals, paintingExtraTotal, paintingTotal, paintingExtraTotals, airConditioningTotal, airConditioningTotals, estimateNoteText, comparisonSafeMode, grandTotal, managementRate, managementPercent, managementTotal, invoiceNeeded, invoiceTotal, finalTotal]);
 
   const rawEstimateRows = [
     ...customTrades.flatMap((trade) => trade.rows.map((row) => ({enabled: row.enabled, trade: trade.name.trim() || "自訂工程", area: row.area || "全室", name: row.name.trim() || "未命名項目", note: row.note || "", qty: row.qty, unit: row.unit, unitPrice: actualUnitPriceText(row.price), subtotal: actualPricedPair(row.qty, row.price)}))),
@@ -769,6 +952,30 @@ function App() {
     }))
   ].filter(isItemEnabled).filter((row) => hasAmount(row.subtotal));
   const estimateRows = rawEstimateRows.map((row) => toComparisonSafeRow(row, comparisonSafeMode, `NT$ ${moneyRange(row.subtotal)}`));
+  const exportInquiry = async (format, tradeName, rows, getName = row => row.customText, getQuantity) => {
+    const cells = inquiryCells(inquiryItems(rows, getName, getQuantity), selectedAreas);
+    const title = `${tradeName}｜詢價表`;
+    const filename = `${tradeName.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 80)}-詢價表.${format.toLowerCase()}`;
+    try {
+      if (format === "PDF") {
+        if (document.fonts?.ready) await document.fonts.ready;
+        inquiryPdf(title, cells, window.jspdf.jsPDF).save(filename);
+        return;
+      }
+      const data = await inquiryOds(title, cells, window.JSZip);
+      const url = URL.createObjectURL(new Blob([data], {type: "application/vnd.oasis.opendocument.spreadsheet"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      console.error("Inquiry export failed", error);
+      window.alert("詢價表匯出失敗，請重新整理後再試一次。");
+    }
+  };
 
   const estimateAreaOrder = ["客廳", "全室", ...allAreas.filter((area) => area !== "客廳")];
   const estimateTradeOrder = ["櫃體工程", "木作工程", "地板工程", "土水工程", "保護工程", "清運廢棄物工程", "水電工程", "油漆工程", "空調工程"];
@@ -821,25 +1028,12 @@ function App() {
     }
 
     const now = new Date();
-    const today = now.toLocaleDateString("zh-TW");
+    const contract = customerContract(now);
+    const today = contract.date;
     const tableRows = [
       odsCellsRow([{ value: formalTitle, span: 6, style: "title" }]),
-      odsCellsRow([
-        { value: "工程地點", style: "metaLabel" },
-        { value: projectLocationText, span: 2, style: "meta" },
-        { value: "日期", style: "metaLabel" },
-        { value: today, span: 2, style: "meta" }
-      ]),
-      odsCellsRow([
-        { value: "工程項目", style: "metaLabel" },
-        { value: "室內裝修工程", span: 5, style: "meta" }
-      ]),
-      odsCellsRow([
-        { value: "案件名稱", style: "metaLabel" },
-        { value: projectName.trim() || "未填寫", span: 2, style: "meta" },
-        { value: "聯絡方式", style: "metaLabel" },
-        { value: `LINE ${pricing.brand.line}｜${pricing.brand.phone}`, span: 2, style: "meta" }
-      ]),
+      ...buildEstimateHeaderRows(basicInfo, today).map(row => odsCellsRow(row.map((value, index) =>
+        index % 2 ? {value, span: row.length === 2 ? 5 : 2, style: "meta"} : {value, style: "metaLabel"}))),
       odsRow(["", "", "", "", "", ""], "spacer"),
       odsCellsRow([
         { value: estimateDetailHeaders[0], style: "head" },
@@ -888,7 +1082,12 @@ function App() {
       { value: "", style: "grand" }
     ]));
     tableRows.push(odsRow(["", "", "", "", "", ""], "spacer"));
-    formalNotes.forEach((note) => tableRows.push(odsRow([{ value: note, span: 6, style: "note" }])));
+    const addNote = value => tableRows.push(odsRow([{value, span:6, style:"note"}]));
+    ["估價條款與說明", ...contract.clauses, "款項期別"].forEach(addNote);
+    if (contract.payments.length) [contractPaymentHeaders, ...contract.payments].forEach((row,i) =>
+      tableRows.push(odsCellsRow(row.map((value,index) => ({value, span:index === 1 ? 3 : 1, style:i === 0 ? "head" : "meta"})))));
+    [contractPaymentNote(contract), ...(contractCompletion ? [contractCompletion] : []), ...signingTextLines(contract.signing)].forEach(addNote);
+    tableRows.push(odsCellsRow([{value:`日期：${contract.date}`, span:6, style:"metaRight"}]));
 
     const contentXml = `<?xml version="1.0" encoding="UTF-8"?>
 <office:document-content
@@ -908,6 +1107,7 @@ function App() {
     <style:style style:name="title" style:family="table-cell"><style:table-cell-properties fo:border-bottom="1.5pt solid #3F3F3F" fo:padding="0.2cm"/><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-size="20pt" fo:font-weight="bold" fo:color="#171717"/></style:style>
     <style:style style:name="meta" style:family="table-cell"><style:table-cell-properties fo:border="0.5pt solid #BDBDBD" fo:padding="0.08cm"/><style:text-properties fo:font-size="9.5pt" fo:color="#252525"/></style:style>
     <style:style style:name="metaLabel" style:family="table-cell"><style:table-cell-properties fo:background-color="#E4E4E4" fo:border="0.5pt solid #BDBDBD" fo:padding="0.08cm"/><style:text-properties fo:font-size="9.5pt" fo:font-weight="bold" fo:color="#222222"/></style:style>
+    <style:style style:name="metaRight" style:family="table-cell"><style:paragraph-properties fo:text-align="end"/></style:style>
     <style:style style:name="head" style:family="table-cell"><style:table-cell-properties fo:background-color="#3F3F3F" fo:border="0.5pt solid #3F3F3F" fo:padding="0.09cm"/><style:text-properties fo:font-size="9.5pt" fo:font-weight="bold" fo:color="#FFFFFF"/></style:style>
     <style:style style:name="headCenter" style:family="table-cell"><style:table-cell-properties fo:background-color="#3F3F3F" fo:border="0.5pt solid #3F3F3F" fo:padding="0.09cm"/><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-size="9.5pt" fo:font-weight="bold" fo:color="#FFFFFF"/></style:style>
     <style:style style:name="headAmount" style:family="table-cell"><style:table-cell-properties fo:background-color="#3F3F3F" fo:border="0.5pt solid #3F3F3F" fo:padding="0.09cm"/><style:paragraph-properties fo:text-align="end"/><style:text-properties fo:font-size="9.5pt" fo:font-weight="bold" fo:color="#FFFFFF"/></style:style>
@@ -976,14 +1176,14 @@ function App() {
 
   const downloadExcel = () => {
     const now = new Date();
-    const today = now.toLocaleDateString("zh-TW");
+    const contract = customerContract(now);
+    const today = contract.date;
     const htmlCell = (value, tag = "td", extra = "") => `<${tag} ${extra}>${xmlEscape(value)}</${tag}>`;
     const colgroup = `<colgroup>${estimateDetailColumnWidths.map((width) => `<col style="width:${width}">`).join("")}</colgroup>`;
     const rows = [
       `<tr>${htmlCell(formalTitle, "th", 'colspan="6" class="title"')}</tr>`,
-      `<tr>${["工程地點", projectLocationText, "", "日期", today, ""].map((value) => htmlCell(value)).join("")}</tr>`,
-      `<tr>${htmlCell("工程項目")}${htmlCell("室內裝修工程", "td", 'colspan="5"')}</tr>`,
-      `<tr>${["案件名稱", projectName.trim() || "未填寫", "", "聯絡方式", `LINE ${pricing.brand.line}｜${pricing.brand.phone}`, ""].map((value) => htmlCell(value)).join("")}</tr>`,
+      ...buildEstimateHeaderRows(basicInfo, today).map(row => `<tr>${row.map((value, index) =>
+        index % 2 ? htmlCell(value, "td", `colspan="${row.length === 2 ? 5 : 2}" style="mso-number-format:'\\@'"`) : htmlCell(value)).join("")}</tr>`),
       `<tr>${estimateDetailHeaders.map((value) => htmlCell(value, "th")).join("")}</tr>`
     ];
 
@@ -1003,7 +1203,12 @@ function App() {
       rows.push(`<tr>${htmlCell(label, "td", 'colspan="4" class="total"')}${htmlCell(`NT$ ${moneyRange(total)}`, "td", 'class="total amount"')}${htmlCell("", "td", 'class="total"')}</tr>`);
     });
 
-    formalNotes.forEach((note) => rows.push(`<tr>${htmlCell(note, "td", 'colspan="6" class="note"')}</tr>`));
+    const addNote = value => rows.push(`<tr>${htmlCell(value,"td",'colspan="6" class="note"')}</tr>`);
+    ["估價條款與說明", ...contract.clauses, "款項期別"].forEach(addNote);
+    if (contract.payments.length) [contractPaymentHeaders, ...contract.payments].forEach((row,i) => rows.push(
+      `<tr>${row.map((value,index) => htmlCell(value,i === 0 ? "th" : "td",index === 1 ? 'colspan="3"' : "")).join("")}</tr>`));
+    [contractPaymentNote(contract), ...(contractCompletion ? [contractCompletion] : []), ...signingTextLines(contract.signing)].forEach(addNote);
+    rows.push(`<tr>${htmlCell(`日期：${contract.date}`,"td",'colspan="6" style="text-align:right"')}</tr>`);
 
     const html = `<!doctype html>
 <html>
@@ -1042,8 +1247,8 @@ function App() {
     }
 
     const now = new Date();
-    const today = now.toLocaleDateString("zh-TW");
-    const terms = estimateTerms;
+    const contract = customerContract(now);
+    const today = contract.date;
     const pages = [estimateTradeGroups];
 
     const host = document.createElement("div");
@@ -1080,8 +1285,15 @@ function App() {
               <tr class="grand"><td>${xmlEscape(finalTotalLabel)}</td><td>NT$ ${xmlEscape(moneyRange(finalTotal))}</td></tr>
             </tbody>
           </table>
-          <section class="terms"><h2>估價條款與說明</h2>${terms.map((term, index) => `<p>${index + 1}. ${xmlEscape(term)}</p>`).join("")}<h2 class="payment-title">付款方式</h2><div class="payment-grid">${paymentOutput.map((line) => `<p>${xmlEscape(line)}</p>`).join("")}</div>${completionDate ? `<p>預計完工日：${xmlEscape(completionDate)}</p>` : ""}</section>
+          <section class="terms"><h2>估價條款與說明</h2>${contract.clauses.map(term => `<p>${xmlEscape(term)}</p>`).join("")}
+            <h2 class="payment-title">款項期別</h2>
+            ${contract.payments.length ? `<table class="contract-payment"><thead><tr>${contractPaymentHeaders.map(value => `<th>${xmlEscape(value)}</th>`).join("")}</tr></thead><tbody>${contract.payments.map(row => `<tr>${row.map(value => `<td>${xmlEscape(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : ""}
+            <p>${xmlEscape(contractPaymentNote(contract))}</p>${contractCompletion ? `<p>${xmlEscape(contractCompletion)}</p>` : ""}
+          </section>
         ` : "";
+        const signParty = (heading, fields) => `<div><h3>${heading}</h3>${fields.map(([label,value]) =>
+          `<p><b>${xmlEscape(label)}</b><span>${xmlEscape(value) || "&nbsp;"}</span></p>`).join("")}</div>`;
+        const signatures = contract.signing ? `<section class="contract-signatures"><h2>立約雙方簽署</h2><div class="contract-parties">${signParty("甲方｜屋主",contract.signing.owner)}${signParty("乙方｜承攬人",contract.signing.contractor)}</div></section>` : "";
         const pageHeader = pageIndex === 0 ? `
           <header class="pdf-head">
             <span class="pdf-page-label">第 ${pageIndex + 1} / ${pages.length} 頁</span>
@@ -1089,9 +1301,10 @@ function App() {
             <h1 class="pdf-title">裝修工程 估價表</h1>
           </header>
           <table class="pdf-meta"><tbody>
-            <tr><th>工程地點</th><td>${xmlEscape(projectLocationText)}</td><th>日期</th><td>${xmlEscape(today)}</td></tr>
-            <tr><th>工程項目</th><td colspan="3">室內裝修工程</td></tr>
-            <tr><th>案件名稱</th><td>${xmlEscape(projectName.trim() || "未填寫")}</td><th>聯絡方式</th><td>LINE ${xmlEscape(pricing.brand.line)}｜${xmlEscape(pricing.brand.phone)}</td></tr>
+            ${buildEstimateHeaderRows(basicInfo, today).map(([left, leftValue, right, rightValue]) =>
+              right === undefined
+                ? `<tr><th>${xmlEscape(left)}</th><td colspan="3">${xmlEscape(leftValue)}</td></tr>`
+                : `<tr><th>${xmlEscape(left)}</th><td>${xmlEscape(leftValue)}</td><th>${xmlEscape(right)}</th><td>${xmlEscape(rightValue)}</td></tr>`).join("")}
           </tbody></table>
         ` : `
           <header class="continuation-head">
@@ -1109,7 +1322,7 @@ function App() {
             .pdf-title { margin: 5px 0 0; font-size: 25px; font-weight: 900; color: #171717; }
             .pdf-meta { width: 100%; margin: 14px 0; border-collapse: collapse; table-layout: fixed; }
             .pdf-meta th, .pdf-meta td { border: 1px solid #bdbdbd; padding: 7px 8px; font-size: 11px; text-align: left; word-break: break-word; }
-            .pdf-meta th { width: 74px; background: #e4e4e4; color: #222; }
+            .pdf-meta th { width: 96px; background: #e4e4e4; color: #222; }
             .pdf-page-label { float: right; color: #666; font-size: 10px; }
             .detail { width: 100%; border-collapse: collapse; table-layout: fixed; }
             .detail th, .detail td { border: 1px solid #b8b8b8; padding: 6px; font-size: 10px; line-height: 1.35; vertical-align: top; word-break: break-word; }
@@ -1126,11 +1339,16 @@ function App() {
             .terms h2 { margin: 0 0 6px; font-size: 12px; }
             .terms p { margin: 2px 0; font-size: 9.5px; line-height: 1.45; }
             .terms .payment-title { margin-top: 8px; }
-            .payment-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; }
-            .payment-grid p { overflow-wrap: anywhere; }
-            .pdf-signatures { display:flex; gap:28px; margin-top:28px; font-size:11px; }
-            .pdf-signatures div { flex:1; line-height:3; }
-            .pdf-signatures .signature-line { display:inline-block; width:140px; border-bottom:1px solid #333; }
+            .contract-payment { width:100%; border-collapse:collapse; font-size:9.5px; margin:4px 0; }
+            .contract-payment th,.contract-payment td { border:1px solid #b8b8b8; padding:4px 6px; text-align:left; }
+            .contract-payment th { background:#e4e4e4; }
+            .contract-payment :is(th,td):nth-child(n+3) { text-align:right; white-space:nowrap; }
+            .contract-signatures { margin-top:18px; font-size:10px; }
+            .contract-signatures h2,.contract-signatures h3 { font-size:12px; margin:0 0 4px; }
+            .contract-parties { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+            .contract-parties p { display:grid; grid-template-columns:76px 1fr; gap:6px; margin:4px 0; }
+            .contract-parties span { border-bottom:1px solid #777; min-height:15px; padding-bottom:3px; line-height:1.5; overflow-wrap:anywhere; }
+            .contract-date { text-align:right; margin:14px 0 0; font-size:10px; }
             .pdf-footer { margin-top: auto; border-top: 1px solid #aaa; padding-top: 8px; color: #555; font-size: 9px; display: flex; justify-content: space-between; }
           </style>
           ${pageHeader}
@@ -1142,7 +1360,7 @@ function App() {
             </table>
           ` : "<div class=\"empty\">本頁為估價總計與條款</div>"}
           ${totals}
-          <section class="pdf-signatures"><div>施工方簽名：<span class="signature-line">&nbsp;</span></div><div>委託方簽名：<span class="signature-line">&nbsp;</span><br>簽名日期：<span class="signature-line">&nbsp;</span></div></section>
+          ${includeSummary ? `${signatures}<p class="contract-date">日期：${xmlEscape(contract.date)}</p>` : ""}
           <footer class="pdf-footer"><span>楷沃室內裝修有限公司 | LINE ${xmlEscape(pricing.brand.line)} | ${xmlEscape(pricing.brand.phone)}</span><span>${pageIndex + 1} / ${pages.length}</span></footer>
         `;
         host.replaceChildren(sheet);
@@ -1216,6 +1434,15 @@ function App() {
         </div>
       </header>
       <div className="draft-toolbar no-print">
+        <button type="button" onClick={() => setContractPreviewMode("internal")}>估價條款與說明（內部試算）</button>
+        <button type="button" onClick={() => setContractPreviewMode("customer")}>估價條款與說明（客戶版預覽）</button>
+        <ContractPreview mode={contractPreviewMode} onClose={() => setContractPreviewMode(null)}
+          basicInfo={basicInfo} customerName={customerName} customerPhone={customerPhone}
+          contractorPhone={pricing.brand.phone} finalTotal={finalTotal.high}
+          totalLabel={finalTotalLabel} stages={paymentStages}
+          totalOverride={contractTotalOverride} setTotalOverride={setContractTotalOverride} overrides={contractOverrides} setOverrides={setContractOverrides}
+          includeSigning={includeSigning} setIncludeSigning={setIncludeSigning}
+          includeRepresentative={includeRepresentative} setIncludeRepresentative={setIncludeRepresentative} />
         <span id="draft-status" role="status">草稿已儲存於本機</span>
         <button type="button" onClick={backupDraft}>備份草稿</button>
         <label className="draft-import">載入草稿<input type="file" accept="application/json,.json" onChange={importDraft} /></label>
@@ -1229,16 +1456,22 @@ function App() {
         <section className="grid gap-4">
           <Card title="基本資料">
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
+              <div>
                 <Field label="案件名稱">
                   <input className={fullTextInputClass} value={projectName} maxLength="60" placeholder="例如：王先生新居" onChange={(e) => { setProjectName(e.target.value); setShowResult(false); }} />
                 </Field>
               </div>
-              <div className="sm:col-span-2">
+              <Field label="客戶姓名">
+                <input className={fullTextInputClass} value={customerName} maxLength="60" onChange={(e) => setCustomerName(e.target.value)} />
+              </Field>
+              <div>
                 <Field label="工程地點">
                   <input className={fullTextInputClass} value={projectLocation} maxLength="120" placeholder="例如：台北市中山區中山路 100 號" onChange={(e) => { setProjectLocation(e.target.value); setShowResult(false); }} />
                 </Field>
               </div>
+              <Field label="客戶聯絡電話">
+                <input className={fullTextInputClass} type="tel" value={customerPhone} maxLength="40" onChange={(e) => setCustomerPhone(e.target.value)} />
+              </Field>
             </div>
           </Card>
 
@@ -1258,7 +1491,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="櫃體工程估價">
+          <Card title="櫃體工程估價" onInquiry={format => exportInquiry(format, "櫃體工程", cabinetTotals, undefined, formatCabinetRowQuantity)}>
             <div className="grid gap-4">
               {selectedAreas.length === 0 && (
                 <div className="rounded-lg border border-dashed border-coffee/25 bg-white p-5 text-stone-600">
@@ -1344,7 +1577,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="木作工程估價" defaultOpen={false}>
+          <Card title="木作工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "木作工程", woodTotals)}>
             <div className="grid gap-4">
               {selectedAreas.length === 0 && (
                 <div className="rounded-lg border border-dashed border-coffee/25 bg-white p-5 text-stone-600">
@@ -1409,7 +1642,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="地板工程" defaultOpen={false}>
+          <Card title="地板工程" defaultOpen={false} onInquiry={format => exportInquiry(format, "地板工程", flooringTotals)}>
             <div className="grid gap-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-sm leading-7 text-stone-700">價位建議：{moneyRange(floorReference)}／坪　地板工程小計：<b>NT$ {moneyRange(flooringTotal)}</b></div>
@@ -1439,7 +1672,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="土水工程估價" defaultOpen={false}>
+          <Card title="土水工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "土水工程", masonryTotals)}>
             <div className="grid gap-4">
               <div className="rounded-lg border border-coffee/20 bg-white px-3 py-3 text-sm text-stone-700">新增項目並填入實際單價後，自動列入估價。</div>
 
@@ -1492,7 +1725,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="保護工程" defaultOpen={false}>
+          <Card title="保護工程" defaultOpen={false} onInquiry={format => exportInquiry(format, "保護工程", protectionTotals)}>
             <div className="grid gap-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-lg font-black text-coffee">保護區域</h3>
@@ -1523,7 +1756,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="清運廢棄物工程" defaultOpen={false}>
+          <Card title="清運廢棄物工程" defaultOpen={false} onInquiry={format => exportInquiry(format, "清運廢棄物工程", cleanupTotals)}>
             <div className="grid gap-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-lg font-black text-coffee">清運單項（直接計價）</h3>
@@ -1554,7 +1787,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="水電工程估價" defaultOpen={false}>
+          <Card title="水電工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "水電工程", plumbingExtraTotals)}>
             <div className="grid gap-4">
               <div className="grid gap-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1601,7 +1834,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="油漆工程估價" defaultOpen={false}>
+          <Card title="油漆工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "油漆工程", paintingExtraTotals)}>
             <div className="grid gap-4">
               <div className="grid gap-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1649,7 +1882,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="空調工程估價" defaultOpen={false}>
+          <Card title="空調工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "空調工程", airConditioningTotals)}>
             <div className="grid gap-4">
               <div className="rounded-lg border border-coffee/20 bg-white px-3 py-3 text-sm text-stone-700">新增項目並填入實際單價後，自動列入估價。</div>
 
@@ -1708,6 +1941,7 @@ function App() {
               <div className="custom-heading">
                 <Field label="工種名稱"><input className={fullTextInputClass} placeholder="例如：玻璃工程" value={trade.name} onChange={(e) => updateCustomTrade(trade.id, {name: e.target.value})} /></Field>
                 <strong>小計 NT$ {moneyRange(trade.subtotal)}</strong>
+                <InquiryButtons onInquiry={format => exportInquiry(format, trade.name.trim() || "自訂工程", trade.rows, row => row.name)} />
                 <button type="button" title="刪除工種" aria-label="刪除工種" onClick={() => { if (window.confirm("確定刪除此工種及全部項目？")) { setCustomTrades((trades) => trades.filter((item) => item.id !== trade.id)); setShowResult(false); } }}>×</button>
               </div>
               <div className="custom-table-wrap"><table className="custom-table"><thead><tr><th>顯示／計價</th><th>項目</th><th>施工區域</th><th>數量</th><th>單位</th><th>單價</th><th>單項總價</th><th></th></tr></thead><tbody>
@@ -1805,7 +2039,8 @@ function App() {
               <button className="rounded-md bg-coffee px-3 py-2.5 text-sm font-bold text-white" type="button" onClick={() => window.print()}>列印摘要</button>
             </div>
           </div>
-          <textarea className="mt-4 min-h-56 w-full rounded-lg border border-coffee/15 bg-white p-4 text-sm leading-7 text-stone-800 shadow-inner shadow-coffee/5" readOnly value={summaryText} />
+          <textarea className="no-print mt-4 min-h-56 w-full rounded-lg border border-coffee/15 bg-white p-4 text-sm leading-7 text-stone-800 shadow-inner shadow-coffee/5" readOnly value={summaryText} />
+          <pre className="hidden print:block whitespace-pre-wrap break-words text-sm" style={{fontFamily: "inherit"}}>{summaryText}</pre>
 
           <div className="estimate-detail mt-5 overflow-hidden rounded-lg border border-neutral-300">
             <div className="border-b border-neutral-300 bg-neutral-200 px-4 py-3">

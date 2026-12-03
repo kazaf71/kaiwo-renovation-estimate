@@ -18,13 +18,20 @@
   const formatCabinetQuantity = (widthFeet, count) =>
     (Number(widthFeet) * Number(count || 0)).toFixed(2);
 
-  const cabinetBillableQuantity = (row = {}) => row.pricingMode === "direct"
-    ? Number(row.qty || 0)
-    : (Number(row.widthCm || 0) / 30.3) * Number(row.qty || 0);
+  const isMetricLength = unit => unit === "公分" || unit === "公尺";
+  const cabinetBillableQuantity = (row = {}) => {
+    const count = Number(row.qty || 0);
+    if (row.pricingMode === "direct") return count;
+    const widthCm = Number(row.widthCm || 0);
+    const divisor = row.unit === "公分" ? 1 : row.unit === "公尺" ? 100 : 30.3;
+    return (widthCm / divisor) * count;
+  };
 
   const formatCabinetRowQuantity = (row = {}) => row.pricingMode === "direct"
     ? String(Number(row.qty || 0))
-    : cabinetBillableQuantity(row).toFixed(2);
+    : isMetricLength(row.unit)
+      ? String(Number(cabinetBillableQuantity(row).toFixed(8)))
+      : cabinetBillableQuantity(row).toFixed(2);
 
   const estimateDetailHeaders = ["項目", "數量", "單位", "單價", "單項總價", "備註"];
   const estimateDetailColumnWidths = ["30%", "7%", "6%", "12%", "15%", "30%"];
@@ -56,6 +63,23 @@
 
   const formatProjectLocation = (projectLocation) =>
     String(projectLocation || "").trim() || "未填寫";
+
+  const buildEstimateBasicInfo = ({projectName, projectLocation, customerName, customerPhone} = {}) => [
+    ["案件名稱", projectName],
+    ["工程地點", projectLocation],
+    ["客戶姓名", customerName],
+    ["客戶聯絡電話", customerPhone]
+  ].map(([label, value]) => [label, String(value ?? "").trim()]).filter(([, value]) => value);
+
+  const buildEstimateHeaderRows = (basicInfo, date) => {
+    const fields = new Map(basicInfo);
+    const field = label => fields.has(label) ? [label, fields.get(label)] : [];
+    return [
+      [...field("工程地點"), "日期", date],
+      ["工程項目", "室內裝修工程", ...field("客戶姓名")],
+      [...field("案件名稱"), ...field("客戶聯絡電話")]
+    ].filter(row => row.length);
+  };
 
   const sortEstimateRowsByArea = (rows, areaOrder = []) => {
     const rank = new Map(areaOrder.map((area, index) => [area, index]));
@@ -140,6 +164,8 @@
       return `第${ordinal}期款項：${stage.name.trim()}${stage.percent !== "" ? `，收取總金額的 ${Number(stage.percent)}%` : ""}。`;
     }),
     buildEstimateTitles,
+    buildEstimateBasicInfo,
+    buildEstimateHeaderRows,
     estimateDetailColumnWidths,
     estimateDetailHeaders,
     estimateOdsColumnWidths,

@@ -1,6 +1,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
+test("a legacy backup does not inherit a different customer's name or phone", () => {
+  const { mergeImportedDraft } = require("./item-enabled-utils.js");
+  const result = mergeImportedDraft({customerName: "舊姓名", customerPhone: "0900000000"}, {projectName: "另一案"});
+  assert.equal(result.customerName, "");
+  assert.equal(result.customerPhone, "");
+});
+
 test("legacy items without enabled stay active", () => {
   const { isItemEnabled } = require("./item-enabled-utils.js");
   assert.equal(isItemEnabled({ id: "legacy" }), true);

@@ -2,6 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const {
+  buildEstimateBasicInfo,
+  buildEstimateHeaderRows,
   buildEstimateFileName,
   buildPaymentLines,
   buildEstimateTitles,
@@ -21,6 +23,28 @@ const {
   toComparisonSafeRow
 } = require("./estimate-display-utils.js");
 
+test("estimate metadata pairs the engineer and customer fields without changing phone text", () => {
+  const info = buildEstimateBasicInfo({projectName: " 測試案 ", projectLocation: "三重", customerName: " 陳小姐 ", customerPhone: " 02-0123-4567 分機 9 "});
+  assert.deepEqual(buildEstimateHeaderRows(info, "2026/12/3"), [
+    ["工程地點", "三重", "日期", "2026/12/3"],
+    ["工程項目", "室內裝修工程", "客戶姓名", "陳小姐"],
+    ["案件名稱", "測試案", "客戶聯絡電話", "02-0123-4567 分機 9"]
+  ]);
+});
+
+test("unfilled basic info disappears from the summary and estimate header", () => {
+  const info = buildEstimateBasicInfo({projectName: "測試案", projectLocation: "  ", customerName: "陳小姐", customerPhone: ""});
+  assert.deepEqual(info, [["案件名稱", "測試案"], ["客戶姓名", "陳小姐"]]);
+  assert.deepEqual(buildEstimateHeaderRows(info, "2026/12/3"), [
+    ["日期", "2026/12/3"],
+    ["工程項目", "室內裝修工程", "客戶姓名", "陳小姐"],
+    ["案件名稱", "測試案"]
+  ]);
+  assert.deepEqual(buildEstimateBasicInfo(), []);
+  assert.deepEqual(buildEstimateHeaderRows([], "2026/12/3"), [["日期", "2026/12/3"], ["工程項目", "室內裝修工程"]]);
+  assert.deepEqual(buildEstimateHeaderRows(buildEstimateBasicInfo({customerPhone:"0912345678"}), "2026/12/3").at(-1), ["客戶聯絡電話", "0912345678"]);
+});
+
 const sourceRow = {
   trade: "木作工程",
   area: "客廳",
@@ -30,6 +54,15 @@ const sourceRow = {
   unitPrice: "500元",
   subtotal: { low: 2000, high: 2000 }
 };
+
+test("cabinet length pricing and output use the newly selected metric unit", () => {
+  for (const [unit, quantity, display] of [["公分", 150, "150"], ["公尺", 1.5, "1.5"]]) {
+    const row = {widthCm: 75, qty: 2, unit};
+    assert.equal(cabinetBillableQuantity(row), quantity);
+    assert.equal(formatCabinetRowQuantity(row), display);
+    assert.equal(cabinetBillableQuantity({...row, pricingMode: "direct"}), 2);
+  }
+});
 
 test("estimate rows keep each area together with the living room first", () => {
   const rows = [
@@ -284,10 +317,10 @@ test("published app includes one-click PDF assets and control", () => {
   const worker = fs.readFileSync("./sw.js", "utf8");
   const appSource = fs.readFileSync("./app.jsx", "utf8");
 
-  assert.match(index, /pdf-export-utils\.js\?v=7/);
+  assert.match(index, /pdf-export-utils\.js\?v=8/);
   assert.match(index, /html2canvas\.min\.js/);
   assert.match(index, /jspdf\.umd\.min\.js/);
-  assert.match(worker, /pdf-export-utils\.js\?v=7/);
+  assert.match(worker, /pdf-export-utils\.js\?v=8/);
   assert.match(worker, /html2canvas\.min\.js/);
   assert.match(worker, /jspdf\.umd\.min\.js/);
   assert.match(appSource, /下載 PDF/);
