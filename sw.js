@@ -1,8 +1,8 @@
-const CACHE_NAME = "kaiwo-estimate-v61";
+const CACHE_NAME = "kaiwo-estimate-v62";
 const APP_SHELL = [
   "/",
   "/index.html",
-  "/styles.css?v=2",
+  "/styles.css?v=3",
   "/contract-preview.jsx?v=4",
   "/app.jsx?v=62-formal",
   "/note-utils.js?v=15",
