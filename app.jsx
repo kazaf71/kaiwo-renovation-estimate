@@ -1633,6 +1633,13 @@ function App() {
                             小計：<b>NT$ {moneyRange(row.subtotal)}</b>
                           </div>
                           <NoteField value={row.note} onChange={(note) => updateWood(row.id, { note })} />
+                          <button type="button" className="custom-add" onClick={() => {
+                            if (!paintingExtras.some((item) => item.sourceWoodId === row.id)) {
+                              setPaintingExtras((items) => [...items, {id:crypto.randomUUID(),sourceWoodId:row.id,enabled:true,pricingMode:"direct",area:row.area,itemId:pricing.paintingExtraItems[0].id,customText:`${row.customText || row.item.name}油漆`,qty:row.qty,unit:row.unit,actualUnitPrice:"",note:row.note || ""}]);
+                            }
+                            setShowResult(false);
+                            setActiveSection("油漆工程估價");
+                          }}>{paintingExtras.some((item) => item.sourceWoodId === row.id) ? "查看油漆項目" : "＋ 加入油漆"}</button>
                         </div>
                       ))}
                     </div>
@@ -1849,7 +1856,13 @@ function App() {
                   <div key={row.id} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
                     <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updatePaintingExtra(row.id, { enabled })} />
                     <div className={`grid gap-3 md:items-end ${row.pricingMode === "direct" ? "md:grid-cols-[130px_1fr_90px_90px_120px_auto]" : "md:grid-cols-[130px_1fr_1fr_90px_90px_120px_auto]"}`}>
-                      <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updatePaintingExtra(row.id, { area })} />
+                      <div className="grid gap-2">
+                        <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updatePaintingExtra(row.id, { area })} />
+                        <select aria-label="施工區域快選" className={fullTextInputClass} value="" onChange={(event) => { if(event.target.value) updatePaintingExtra(row.id, {area:event.target.value}); }}>
+                          <option value="">區域快選</option>
+                          {selectedAreas.map((area) => <option key={area} value={area}>{area}</option>)}
+                        </select>
+                      </div>
                       {row.pricingMode !== "direct" && (
                         <Field label="油漆項目">
                           <select className="rounded-lg border border-coffee/20 px-3 py-2" value={row.itemId} onChange={(e) => updatePaintingItem(row.id, e.target.value)}>
