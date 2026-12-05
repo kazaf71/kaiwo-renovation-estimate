@@ -20,6 +20,7 @@ const {
   buildEstimateBasicInfo,
   buildEstimateHeaderRows,
   groupEstimateRowsByTradeAndArea,
+  sortEstimateRowsByArea,
   isPricedItem,
   toEstimateDetailCells,
   toComparisonSafeRow
@@ -260,7 +261,7 @@ const isGrayInquiryGroup = row => Number(/^(\d+)-\d+$/.exec(row[0])?.[1]) % 2 ==
 function inquiryCells(rows, areaOrder = []) {
   if (!rows.length) return Array.from({length: 4}, () => inquiryHeaders.map(() => ""));
   const groups = new Map();
-  rows.forEach(row => {
+  sortEstimateRowsByArea(rows, ["客廳", ...areaOrder]).forEach(row => {
     const area = String(row.area ?? "").trim() || "未填區域";
     if (!groups.has(area)) groups.set(area, []);
     groups.get(area).push(row);
@@ -817,17 +818,17 @@ function App() {
       ...(hasAmount(woodTotal) ? [`木作工程：NT$ ${moneyRange(woodTotal)}`] : []),
       ...(hasAmount(flooringTotal) ? [`地板工程：NT$ ${moneyRange(flooringTotal)}`] : []),
       ...(hasAmount(masonryTotal) ? [`土水工程：NT$ ${moneyRange(masonryTotal)}`] : []),
-      ...masonryTotals.filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
+      ...sortEstimateRowsByArea(masonryTotals, ["客廳", ...allAreas]).filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
       ...(hasAmount(protectionTotal) ? [`保護工程：NT$ ${moneyRange(protectionTotal)}`] : []),
-      ...protectionTotals.filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
+      ...sortEstimateRowsByArea(protectionTotals, ["客廳", ...allAreas]).filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
       ...(hasAmount(cleanupTotal) ? [`清運廢棄物工程：NT$ ${moneyRange(cleanupTotal)}`] : []),
-      ...cleanupTotals.filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
+      ...sortEstimateRowsByArea(cleanupTotals, ["客廳", ...allAreas]).filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
       ...(hasAmount(plumbingTotal) ? [`水電工程：NT$ ${moneyRange(plumbingTotal)}`] : []),
-      ...plumbingExtraTotals.filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
+      ...sortEstimateRowsByArea(plumbingExtraTotals, ["客廳", ...allAreas]).filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
       ...(hasAmount(paintingTotal) ? [`油漆工程：NT$ ${moneyRange(paintingTotal)}`] : []),
-      ...paintingExtraTotals.filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
+      ...sortEstimateRowsByArea(paintingExtraTotals, ["客廳", ...allAreas]).filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
       ...(hasAmount(airConditioningTotal) ? [`空調工程：NT$ ${moneyRange(airConditioningTotal)}`] : []),
-      ...airConditioningTotals.filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
+      ...sortEstimateRowsByArea(airConditioningTotals, ["客廳", ...allAreas]).filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
       ``,
       ...customTotals.filter((trade) => hasAmount(trade.subtotal)).map((trade) => `${trade.name || "自訂工程"}：NT$ ${moneyRange(trade.subtotal)}`),
       ...(estimateNoteText ? [`項目備註：`, estimateNoteText, ``] : []),
@@ -979,7 +980,14 @@ function App() {
 
   const estimateAreaOrder = ["客廳", "全室", ...allAreas.filter((area) => area !== "客廳")];
   const estimateTradeOrder = ["櫃體工程", "木作工程", "地板工程", "土水工程", "保護工程", "清運廢棄物工程", "水電工程", "油漆工程", "空調工程"];
-  const estimateTradeGroups = groupEstimateRowsByTradeAndArea(estimateRows, estimateTradeOrder, estimateAreaOrder);
+  const orderReferenceRows = [
+    ...[["櫃體工程", cabinetTotals], ["木作工程", woodTotals], ["地板工程", flooringTotals],
+      ["土水工程", masonryTotals], ["保護工程", protectionTotals], ["清運廢棄物工程", cleanupTotals],
+      ["水電工程", plumbingExtraTotals], ["油漆工程", paintingExtraTotals], ["空調工程", airConditioningTotals]]
+      .flatMap(([trade, rows]) => inquiryItems(rows, row => row.customText).map(row => ({...row, trade}))),
+    ...customTrades.flatMap(trade => inquiryItems(trade.rows, row => row.name).map(row => ({...row, trade: trade.name.trim() || "自訂工程"})))
+  ];
+  const estimateTradeGroups = groupEstimateRowsByTradeAndArea(estimateRows, estimateTradeOrder, estimateAreaOrder, orderReferenceRows);
   const totalRows = [
     ["稅前工程總額", grandTotal],
     ...(managementRate > 0 ? [[`監管費（${managementPercent}%）`, managementTotal]] : []),

@@ -81,9 +81,9 @@
     ].filter(row => row.length);
   };
 
-  const sortEstimateRowsByArea = (rows, areaOrder = []) => {
-    const rank = new Map(areaOrder.map((area, index) => [area, index]));
-    return rows
+  const sortEstimateRowsByArea = (rows, areaOrder = [], referenceRows = rows) => {
+    const rank = new Map([...new Set(areaOrder)].map((area, index) => [area, index]));
+    const areaSorted = rows
       .map((row, index) => ({ row, index }))
       .sort((left, right) => {
         const leftRank = rank.has(left.row.area) ? rank.get(left.row.area) : Number.MAX_SAFE_INTEGER;
@@ -96,10 +96,19 @@
         return left.index - right.index;
       })
       .map(({ row }) => row);
+    const itemRanks = new Map();
+    const itemKey = row => String(row.name ?? row.customText ?? "").trim();
+    const reference = referenceRows === rows ? areaSorted : sortEstimateRowsByArea(referenceRows, areaOrder);
+    [...reference, ...areaSorted].forEach(row => {
+      if (!itemRanks.has(itemKey(row))) itemRanks.set(itemKey(row), itemRanks.size);
+    });
+    const areaRanks = new Map([...new Set(areaSorted.map(row => row.area))].map((area, index) => [area, index]));
+    return areaSorted.sort((a, b) => areaRanks.get(a.area) - areaRanks.get(b.area)
+      || itemRanks.get(itemKey(a)) - itemRanks.get(itemKey(b)));
   };
 
-  const groupEstimateRowsByArea = (rows, areaOrder = []) => {
-    const sortedRows = sortEstimateRowsByArea(rows, areaOrder);
+  const groupEstimateRowsByArea = (rows, areaOrder = [], referenceRows = rows) => {
+    const sortedRows = sortEstimateRowsByArea(rows, areaOrder, referenceRows);
     const groups = [];
     sortedRows.forEach((row) => {
       const area = String(row.area || "未填區域").trim() || "未填區域";
@@ -115,7 +124,7 @@
     return groups;
   };
 
-  const groupEstimateRowsByTradeAndArea = (rows, tradeOrder = [], areaOrder = []) => {
+  const groupEstimateRowsByTradeAndArea = (rows, tradeOrder = [], areaOrder = [], referenceRows = rows) => {
     const tradeRank = new Map(tradeOrder.map((trade, index) => [trade, index]));
     const tradeGroups = [];
     const tradeMap = new Map();
@@ -137,7 +146,7 @@
         return leftRank - rightRank || left.firstIndex - right.firstIndex;
       })
       .map(({ trade, rows: tradeRows }) => {
-        const areas = groupEstimateRowsByArea(tradeRows, areaOrder);
+        const areas = groupEstimateRowsByArea(tradeRows, areaOrder, referenceRows.filter(row => row.trade === trade));
         const subtotal = areas.reduce((sum, area) => ({
           low: sum.low + Number(area.subtotal.low || 0),
           high: sum.high + Number(area.subtotal.high || 0)
