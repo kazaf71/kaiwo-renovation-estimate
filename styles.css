@@ -137,6 +137,14 @@ html body.bg-cream { min-height: 100vh; background: var(--shell) !important; col
 
 .wood-entry-grid { display: grid; gap: 12px; align-items: end; }
 .wood-text-input { width: 100%; }
+.painting-fields { display: grid; gap: 12px; align-items: end; grid-template-columns: minmax(0, 1fr); }
+.painting-fields > *, .painting-area > * { min-width: 0; }
+.painting-fields input, .painting-fields select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.painting-area { grid-column: 1 / -1; display: grid; gap: 8px; max-width: 340px; width: 100%; }
+@media (min-width: 1200px) {
+  .painting-direct { grid-template-columns: minmax(0, 1fr) 90px 90px 120px auto; }
+  .painting-catalog { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 90px 90px 120px auto; }
+}
 
 .item-note { display: grid; gap: 6px; margin-top: 12px; }
 .item-enabled-toggle {
