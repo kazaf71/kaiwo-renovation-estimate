@@ -39,9 +39,7 @@
     const source = row.followWoodQuantity === true && woodRows.find(item => item.id === row.sourceWoodId);
     return source ? {...row, qty: source.qty, unit: source.unit, ...(source.lengthMode ? {lengthMode:source.lengthMode} : {})} : row;
   };
-  const selectedLengthQuantity = (feet, mode) => mode === "feet"
-    ? Math.max(0, Number(feet) || 0)
-    : quarterFootQuantity(feet, "feet");
+  const selectedLengthQuantity = (feet) => Math.max(0, Number(feet) || 0);
   const cabinetBillableQuantity = (row = {}) => {
     const count = Number(row.qty || 0);
     if (row.lengthMode === "cm" || row.lengthMode === "feet") return count;

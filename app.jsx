@@ -41,8 +41,8 @@ try { savedDraft = JSON.parse(localStorage.getItem(draftKey) || "{}"); } catch (
 if (!savedDraft || typeof savedDraft !== "object" || Array.isArray(savedDraft)) savedDraft = {};
 for (const key of ["woodRows", "cabinetRows"]) {
   if (Array.isArray(savedDraft[key])) savedDraft[key] = savedDraft[key].map(row => {
-    const measured = row.measurementFeet ?? row.lengthInput;
-    return row.lengthMode === "feet" && measured !== undefined && measured !== ""
+    const measured = row.measurementFeet ?? (row.lengthMode === "cm" && row.lengthInput !== undefined && row.lengthInput !== "" ? Number(row.lengthInput) / 30.3 : row.lengthInput);
+    return ["feet", "cm"].includes(row.lengthMode) && measured !== undefined && measured !== ""
       ? {...row, qty:selectedLengthQuantity(measured, "feet")} : row;
   });
 }
