@@ -15,6 +15,7 @@ const {
   estimateOdsColumnWidths,
   cabinetBillableQuantity,
   quarterFootQuantity,
+  toSelectedLengthUnit,
   linkedPaintQuantity,
   formatCabinetQuantity,
   formatCabinetRowQuantity,
@@ -224,17 +225,14 @@ function AreaSelect({ value, onChange, selectedAreas, allAreas, includeWhole = f
 function LengthBilling({ row, onChange, cabinet = false }) {
   const mode = row.lengthMode || "legacy";
   const active = mode === "cm" || mode === "feet";
-  const switchMode = (next) => {
-    const quantity = cabinet ? cabinetBillableQuantity(row) : Number(row.qty || 0);
-    const input = next === "cm" ? Number((quantity * 30.3).toFixed(6)) : quantity;
-    onChange(next === "legacy" ? {lengthMode: "legacy", qty:row.legacyQuantity ?? row.qty, unit:row.legacyUnit ?? row.unit} : {lengthMode: next, lengthInput: input, legacyQuantity:active ? row.legacyQuantity : row.qty, legacyUnit:active ? row.legacyUnit : row.unit, qty: quarterFootQuantity(input, next), unit: "尺"});
+  const exactFeet = row.measurementFeet ?? (active ? (mode === "cm" ? Number(row.lengthInput || 0) / 30.3 : Number(row.lengthInput || 0)) : (cabinet ? cabinetBillableQuantity(row) : Number(row.qty || 0)));
+  const [editing, setEditing] = React.useState(null);
+  const update = (next, feet) => {
+    onChange({lengthMode:next, measurementFeet:feet, lengthInput:next === "cm" ? feet * 30.3 : feet, legacyQuantity:active ? row.legacyQuantity : row.qty, legacyUnit:active ? row.legacyUnit : row.unit, qty:quarterFootQuantity(feet, "feet"), unit:"尺"});
   };
   return <div className="length-billing">
-    <Field label="數量輸入方式"><select value={mode} onChange={event => switchMode(event.target.value)}>
-      <option value="legacy">原有數量計價</option><option value="cm">公分換算台尺（每 0.25 尺進位）</option><option value="feet">直接輸入台尺（每 0.25 尺進位）</option>
-    </select></Field>
-    {active && <><Field label={mode === "cm" ? "實測總長（公分）" : "實測總長（台尺）"}><input type="number" min="0" step="any" value={row.lengthInput ?? ""} onChange={event => {const value = editableNumber(event.target.value); onChange({lengthInput:value, qty:quarterFootQuantity(value, mode), unit:"尺"});}} /></Field>
-    <div>計價數量：<b>{row.qty || 0} 尺</b></div></>}
+    {[['feet','台尺計價',2],['cm','公分計價',1]].map(([key,label,digits]) => <Field key={key} label={label}><input type="number" min="0" step={key === 'cm' ? '0.1' : '0.01'} className={mode === key ? 'measurement-active' : 'measurement-inactive'} value={editing?.key === key ? editing.value : active ? (key === 'cm' ? exactFeet * 30.3 : exactFeet).toFixed(digits) : ''} onFocus={() => update(key,exactFeet)} onChange={event => {const value=event.target.value; setEditing({key,value});update(key,key==='cm'?Number(value)/30.3:Number(value));}} onBlur={() => setEditing(null)} /></Field>)}
+    <div>計價數量：<b>{active ? mode === 'cm' ? `${(Number(row.qty || 0)*30.3).toFixed(1)} 公分` : `${Number(row.qty || 0).toFixed(2)} 尺` : '原有數量'}</b>{active && <button type="button" onClick={() => onChange({lengthMode:'legacy',qty:row.legacyQuantity ?? row.qty,unit:row.legacyUnit ?? row.unit})}>恢復原有計價</button>}</div>
   </div>;
 }
 
@@ -427,7 +425,8 @@ function inquiryItems(rows, getName, getQuantity = row => row.qty) {
     const name = String(getName(row) ?? "").trim();
     const qty = Number(getQuantity(row));
     if (!name || !Number.isFinite(qty) || qty <= 0) return [];
-    return [{area: row.area || "", name, qty, unit: row.unit || ""}];
+    const display = toSelectedLengthUnit({...row, qty, outputLengthMode:row.lengthMode});
+    return [{area: row.area || "", name, qty:display.qty, unit:display.unit || ""}];
   });
 }
 
@@ -822,9 +821,12 @@ function App() {
     ...enabledRows(airConditioningTotals).map((row) => hasAmount(row.subtotal) && cleanNote(row.note) ? `- 空調工程｜${row.area}｜${row.customText}：${cleanNote(row.note)}` : "")
   ].filter(Boolean);
   const estimateNoteText = estimateNoteLines.join("\n");
-  const summaryItemLine = (row) => comparisonSafeMode
-    ? `  - ${row.area}｜${row.customText} × 1式：NT$ ${moneyRange(row.subtotal)}`
-    : `  - ${row.area}｜${row.customText} × ${row.qty}${row.unit} × ${actualUnitPriceText(row.actualUnitPrice)}：NT$ ${moneyRange(row.subtotal)}`;
+  const summaryItemLine = (row) => {
+    const display = toSelectedLengthUnit({...row, outputLengthMode:row.lengthMode, unitPriceValue:row.actualUnitPrice, unitPrice:actualUnitPriceText(row.actualUnitPrice)});
+    return comparisonSafeMode
+      ? `  - ${row.area}｜${row.customText} × 1式：NT$ ${moneyRange(row.subtotal)}`
+      : `  - ${row.area}｜${row.customText} × ${display.qty}${display.unit} × ${display.unitPrice}：NT$ ${moneyRange(row.subtotal)}`;
+  };
 
   const summaryText = React.useMemo(() => {
     const contract = customerContract();
@@ -876,6 +878,8 @@ function App() {
     ...cabinetTotals.map((row) => ({
       enabled: row.enabled,
       trade: "櫃體工程",
+      outputLengthMode: row.lengthMode,
+      unitPriceValue: row.actualUnitPrice,
       area: row.area,
       name: row.customText,
       note: row.note || "",
@@ -887,6 +891,8 @@ function App() {
     ...woodTotals.map((row) => ({
       enabled: row.enabled,
       trade: "木作工程",
+      outputLengthMode: row.lengthMode,
+      unitPriceValue: row.actualUnitPrice,
       area: row.area,
       name: row.customText,
       note: row.note || "",
@@ -953,6 +959,8 @@ function App() {
     ...paintingExtraTotals.filter((row) => isPricedItem(row.qty, row.actualUnitPrice)).map((row) => ({
       enabled: row.enabled,
       trade: "油漆工程",
+      outputLengthMode: row.lengthMode,
+      unitPriceValue: row.actualUnitPrice,
       area: row.area,
       name: row.customText,
       note: row.note || "",
@@ -1578,7 +1586,7 @@ function App() {
                                 <input className={numberInputClass} type="number" min="0" disabled={["cm", "feet"].includes(row.lengthMode)} value={row.qty} onChange={(e) => updateCabinet(row.id, { qty: editableNumber(e.target.value) })} />
                               </Field>
                               <UnitSelect value={row.unit} onChange={(unit) => updateCabinet(row.id, { unit, lengthMode:"legacy" })} />
-                              <Field label="實際單價">
+                              <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
                                 <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateCabinet(row.id, { actualUnitPrice: e.target.value })} />
                               </Field>
                             </div>
@@ -1652,7 +1660,7 @@ function App() {
                               <input className={numberInputClass} type="number" min="0" disabled={["cm", "feet"].includes(row.lengthMode)} value={row.qty} onChange={(e) => updateWood(row.id, { qty: editableNumber(e.target.value) })} />
                             </Field>
                             <UnitSelect value={row.unit} onChange={(unit) => updateWood(row.id, { unit, lengthMode:"legacy" })} />
-                            <Field label="實際單價">
+                            <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
                               <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateWood(row.id, { actualUnitPrice: e.target.value })} />
                             </Field>
                             <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => setWoodRows((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
@@ -1907,7 +1915,7 @@ function App() {
                         <input className={numberInputClass} type="number" min="0" disabled={row.followWoodQuantity === true && woodRows.some(item => item.id === row.sourceWoodId)} value={row.qty} onChange={(e) => updatePaintingExtra(row.id, { qty: editableNumber(e.target.value) })} />
                       </Field>
                       <UnitSelect value={row.unit} onChange={(unit) => updatePaintingExtra(row.id, { unit, followWoodQuantity:false })} />
-                      <Field label="實際單價">
+                      <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
                         <div className="grid gap-1">
                           <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updatePaintingExtra(row.id, { actualUnitPrice: e.target.value })} />
                           {row.pricingMode !== "direct" && <small className="text-xs leading-5 text-stone-500">參考價：{referenceText(row.item)}</small>}

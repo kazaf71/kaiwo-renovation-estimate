@@ -5,7 +5,17 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const toComparisonSafeRow = (row, enabled, subtotalText) => enabled
     ? { ...row, qty: 1, unit: "式", unitPrice: subtotalText }
-    : { ...row };
+    : toSelectedLengthUnit(row);
+
+  const toSelectedLengthUnit = row => {
+    if (row.outputLengthMode !== "cm") return {...row};
+    const qty = Number((Number(row.qty || 0) * 30.3).toFixed(1));
+    const price = Number(row.unitPriceValue);
+    const amount = row.subtotal?.low ?? Number(row.qty || 0) * price;
+    const unitPrice = row.unitPriceValue === "" || !Number.isFinite(price) ? row.unitPrice
+      : `${Number((qty ? amount / qty : price / 30.3).toFixed(6))}元`;
+    return {...row, qty, unit:"公分", unitPrice};
+  };
 
   const isPricedItem = (quantity, price) => {
     if (price === "" || price === null || price === undefined) return false;
@@ -27,7 +37,7 @@
   };
   const linkedPaintQuantity = (row, woodRows) => {
     const source = row.followWoodQuantity === true && woodRows.find(item => item.id === row.sourceWoodId);
-    return source ? {...row, qty: source.qty, unit: source.unit} : row;
+    return source ? {...row, qty: source.qty, unit: source.unit, ...(source.lengthMode ? {lengthMode:source.lengthMode} : {})} : row;
   };
   const cabinetBillableQuantity = (row = {}) => {
     const count = Number(row.qty || 0);
@@ -173,6 +183,7 @@
   };
 
   return {
+    toSelectedLengthUnit,
     quarterFootQuantity,
     linkedPaintQuantity,
     cabinetBillableQuantity,

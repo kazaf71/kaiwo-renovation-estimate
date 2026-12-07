@@ -1,6 +1,16 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {quarterFootQuantity,linkedPaintQuantity,cabinetBillableQuantity}=require('./estimate-display-utils.js');
+const {toComparisonSafeRow}=require('./estimate-display-utils.js');
+test('selected display unit changes quantity and rate but preserves total',()=>{
+ const row={qty:5,unit:'尺',unitPrice:'500元',unitPriceValue:500,subtotal:{low:2500,high:2500},outputLengthMode:'cm'};
+ const result=toComparisonSafeRow(row,false,'2500元');
+ assert.equal(result.qty,151.5);assert.equal(result.unit,'公分');
+ assert.equal(Math.round(parseFloat(result.unitPrice)*result.qty),2500);
+ assert.equal(toComparisonSafeRow({...row,outputLengthMode:'feet'},false).qty,5);
+ assert.equal(toComparisonSafeRow(row,true,'2500元').unit,'式');
+ assert.equal(toComparisonSafeRow(row,true,'2500元').qty,1);
+});
 test('quarter feet always round upward, keeping exact boundaries',()=>{
  for(const [a,b] of [[1.15,1.25],[1.85,2],[1.55,1.75],[1.25,1.25],[0,0],[4.95,5]]) assert.equal(quarterFootQuantity(a,'feet'),b);
  assert.equal(quarterFootQuantity(150,'cm'),5);
