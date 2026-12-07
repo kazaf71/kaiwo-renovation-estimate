@@ -13,7 +13,7 @@ test("every work item editor has a shared display and pricing toggle", () => {
 
 test("newly added work items start enabled", () => {
   assert.ok((app.match(/enabled: true/g) || []).length >= 10);
-  assert.match(app, /setCleanupRows\(\(rows\) => \[\.\.\.rows, \{ id: crypto\.randomUUID\(\), enabled: true/);
+  assert.match(app, /const id = crypto\.randomUUID\(\);\s*setCleanupRows\(\(rows\) => \[\.\.\.rows, \{ id, enabled: true/);
 });
 
 test("paused item styling keeps entered fields editable", () => {
