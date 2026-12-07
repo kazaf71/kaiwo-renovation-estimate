@@ -15,6 +15,7 @@ const {
   estimateOdsColumnWidths,
   cabinetBillableQuantity,
   quarterFootQuantity,
+  selectedLengthQuantity,
   toSelectedLengthUnit,
   linkedPaintQuantity,
   formatCabinetQuantity,
@@ -38,6 +39,16 @@ const draftKey = "kaiwo-estimate-trial-v1";
 let savedDraft = {};
 try { savedDraft = JSON.parse(localStorage.getItem(draftKey) || "{}"); } catch (_) {}
 if (!savedDraft || typeof savedDraft !== "object" || Array.isArray(savedDraft)) savedDraft = {};
+for (const key of ["woodRows", "cabinetRows"]) {
+  if (Array.isArray(savedDraft[key])) savedDraft[key] = savedDraft[key].map(row => {
+    const measured = row.measurementFeet ?? row.lengthInput;
+    return row.lengthMode === "feet" && measured !== undefined && measured !== ""
+      ? {...row, qty:selectedLengthQuantity(measured, "feet")} : row;
+  });
+}
+if (Array.isArray(savedDraft.paintingExtras)) {
+  savedDraft.paintingExtras = savedDraft.paintingExtras.map(row => linkedPaintQuantity(row, savedDraft.woodRows || []));
+}
 if (Array.isArray(savedDraft.cabinetRows)) {
   savedDraft.cabinetRows = savedDraft.cabinetRows.map((row) => {
     if (!["lowA", "lowB"].includes(row.type)) return row;
@@ -228,7 +239,7 @@ function LengthBilling({ row, onChange, cabinet = false }) {
   const exactFeet = row.measurementFeet ?? (active ? (mode === "cm" ? Number(row.lengthInput || 0) / 30.3 : Number(row.lengthInput || 0)) : (cabinet ? cabinetBillableQuantity(row) : Number(row.qty || 0)));
   const [editing, setEditing] = React.useState(null);
   const update = (next, feet) => {
-    onChange({lengthMode:next, measurementFeet:feet, lengthInput:next === "cm" ? feet * 30.3 : feet, legacyQuantity:active ? row.legacyQuantity : row.qty, legacyUnit:active ? row.legacyUnit : row.unit, qty:quarterFootQuantity(feet, "feet"), unit:"尺"});
+    onChange({lengthMode:next, measurementFeet:feet, lengthInput:next === "cm" ? feet * 30.3 : feet, legacyQuantity:active ? row.legacyQuantity : row.qty, legacyUnit:active ? row.legacyUnit : row.unit, qty:selectedLengthQuantity(feet, next), unit:"尺"});
   };
   return <div className="length-billing">
     {[['feet','台尺計價',2],['cm','公分計價',1]].map(([key,label,digits]) => <Field key={key} label={label}><input type="number" min="0" step={key === 'cm' ? '0.1' : '0.01'} className={mode === key ? 'measurement-active' : 'measurement-inactive'} value={editing?.key === key ? editing.value : active ? (key === 'cm' ? exactFeet * 30.3 : exactFeet).toFixed(digits) : ''} onFocus={() => update(key,exactFeet)} onChange={event => {const value=event.target.value; setEditing({key,value});update(key,key==='cm'?Number(value)/30.3:Number(value));}} onBlur={() => setEditing(null)} /></Field>)}

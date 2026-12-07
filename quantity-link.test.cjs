@@ -2,6 +2,11 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {quarterFootQuantity,linkedPaintQuantity,cabinetBillableQuantity}=require('./estimate-display-utils.js');
 const {toComparisonSafeRow}=require('./estimate-display-utils.js');
+test('direct feet stay exact while centimetre mode still rounds upward',()=>{
+ const {selectedLengthQuantity}=require('./estimate-display-utils.js');
+ for(const n of [1.15,1.55,1.85,4.95]) assert.equal(selectedLengthQuantity(n,'feet'),n);
+ assert.equal(selectedLengthQuantity(150/30.3,'cm'),5);
+});
 test('selected display unit changes quantity and rate but preserves total',()=>{
  const row={qty:5,unit:'尺',unitPrice:'500元',unitPriceValue:500,subtotal:{low:2500,high:2500},outputLengthMode:'cm'};
  const result=toComparisonSafeRow(row,false,'2500元');
