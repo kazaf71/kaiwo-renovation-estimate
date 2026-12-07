@@ -19,15 +19,26 @@
     (Number(widthFeet) * Number(count || 0)).toFixed(2);
 
   const isMetricLength = unit => unit === "公分" || unit === "公尺";
+  const quarterFootQuantity = (value, mode) => {
+    if (value === "") return "";
+    const number = Math.max(0, Number(value) || 0);
+    const quarters = (mode === "cm" ? number / 30.3 : number) * 4;
+    return Math.max(0, Math.ceil(quarters - Number.EPSILON * Math.max(1, quarters) * 4) / 4);
+  };
+  const linkedPaintQuantity = (row, woodRows) => {
+    const source = row.followWoodQuantity === true && woodRows.find(item => item.id === row.sourceWoodId);
+    return source ? {...row, qty: source.qty, unit: source.unit} : row;
+  };
   const cabinetBillableQuantity = (row = {}) => {
     const count = Number(row.qty || 0);
+    if (row.lengthMode === "cm" || row.lengthMode === "feet") return count;
     if (row.pricingMode === "direct") return count;
     const widthCm = Number(row.widthCm || 0);
     const divisor = row.unit === "公分" ? 1 : row.unit === "公尺" ? 100 : 30.3;
     return (widthCm / divisor) * count;
   };
 
-  const formatCabinetRowQuantity = (row = {}) => row.pricingMode === "direct"
+  const formatCabinetRowQuantity = (row = {}) => row.pricingMode === "direct" || row.lengthMode === "cm" || row.lengthMode === "feet"
     ? String(Number(row.qty || 0))
     : isMetricLength(row.unit)
       ? String(Number(cabinetBillableQuantity(row).toFixed(8)))
@@ -162,6 +173,8 @@
   };
 
   return {
+    quarterFootQuantity,
+    linkedPaintQuantity,
     cabinetBillableQuantity,
     buildEstimateFileName,
     buildPaymentLines: (stages) => stages.filter((stage) => stage.name.trim()).map((stage, index) => {

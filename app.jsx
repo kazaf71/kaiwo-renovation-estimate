@@ -14,6 +14,8 @@ const {
   estimateDetailHeaders,
   estimateOdsColumnWidths,
   cabinetBillableQuantity,
+  quarterFootQuantity,
+  linkedPaintQuantity,
   formatCabinetQuantity,
   formatCabinetRowQuantity,
   formatEstimateItemName,
@@ -217,6 +219,23 @@ function AreaSelect({ value, onChange, selectedAreas, allAreas, includeWhole = f
       )}
     </Field>
   );
+}
+
+function LengthBilling({ row, onChange, cabinet = false }) {
+  const mode = row.lengthMode || "legacy";
+  const active = mode === "cm" || mode === "feet";
+  const switchMode = (next) => {
+    const quantity = cabinet ? cabinetBillableQuantity(row) : Number(row.qty || 0);
+    const input = next === "cm" ? Number((quantity * 30.3).toFixed(6)) : quantity;
+    onChange(next === "legacy" ? {lengthMode: "legacy", qty:row.legacyQuantity ?? row.qty, unit:row.legacyUnit ?? row.unit} : {lengthMode: next, lengthInput: input, legacyQuantity:active ? row.legacyQuantity : row.qty, legacyUnit:active ? row.legacyUnit : row.unit, qty: quarterFootQuantity(input, next), unit: "尺"});
+  };
+  return <div className="length-billing">
+    <Field label="數量輸入方式"><select value={mode} onChange={event => switchMode(event.target.value)}>
+      <option value="legacy">原有數量計價</option><option value="cm">公分換算台尺（每 0.25 尺進位）</option><option value="feet">直接輸入台尺（每 0.25 尺進位）</option>
+    </select></Field>
+    {active && <><Field label={mode === "cm" ? "實測總長（公分）" : "實測總長（台尺）"}><input type="number" min="0" step="any" value={row.lengthInput ?? ""} onChange={event => {const value = editableNumber(event.target.value); onChange({lengthInput:value, qty:quarterFootQuantity(value, mode), unit:"尺"});}} /></Field>
+    <div>計價數量：<b>{row.qty || 0} 尺</b></div></>}
+  </div>;
 }
 
 function NoteField({ value, onChange, disabled = false }) {
@@ -555,7 +574,7 @@ function App() {
     unit: editableUnit(row, (plumbingItemMap[row.itemId] || pricing.plumbingExtraItems[0]).unit),
     subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())
   }));
-  const paintingExtraTotals = paintingExtras.map((row) => ({
+  const paintingExtraTotals = paintingExtras.map(row => linkedPaintQuantity(row, woodRows)).map((row) => ({
     ...row,
     item: paintingItemMap[row.itemId] || pricing.paintingExtraItems[0],
     customText: rowText(row, paintingItemMap[row.itemId] || pricing.paintingExtraItems[0]),
@@ -615,6 +634,8 @@ function App() {
   };
 
   const updateWood = (id, patch) => {
+    const source = woodRows.find(row => row.id === id);
+    if (source) setPaintingExtras(rows => rows.map(row => linkedPaintQuantity(row, [{...source, ...patch}])));
     setWoodRows((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
     setShowResult(false);
   };
@@ -658,7 +679,7 @@ function App() {
   };
 
   const updatePaintingExtra = (id, patch) => {
-    setPaintingExtras((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+    setPaintingExtras((rows) => rows.map((row) => (row.id === id ? linkedPaintQuantity({ ...linkedPaintQuantity(row, woodRows), ...patch }, woodRows) : row)));
     setShowResult(false);
   };
 
@@ -1548,15 +1569,15 @@ function App() {
                               <Field label="項目文字">
                                 <input className={fullTextInputClass} value={row.customText} placeholder={row.pricingMode === "direct" ? "例如：鞋櫃透氣孔" : ""} onChange={(e) => updateCabinet(row.id, { customText: e.target.value })} />
                               </Field>
-                              {row.pricingMode !== "direct" && (
+                              {row.pricingMode !== "direct" && !["cm", "feet"].includes(row.lengthMode) && (
                                 <Field label="寬度公分">
                                   <input className={numberInputClass} type="number" min="0" value={row.widthCm} onChange={(e) => updateCabinet(row.id, { widthCm: editableNumber(e.target.value) })} />
                                 </Field>
                               )}
                               <Field label="數量">
-                                <input className={numberInputClass} type="number" min="0" value={row.qty} onChange={(e) => updateCabinet(row.id, { qty: editableNumber(e.target.value) })} />
+                                <input className={numberInputClass} type="number" min="0" disabled={["cm", "feet"].includes(row.lengthMode)} value={row.qty} onChange={(e) => updateCabinet(row.id, { qty: editableNumber(e.target.value) })} />
                               </Field>
-                              <UnitSelect value={row.unit} onChange={(unit) => updateCabinet(row.id, { unit })} />
+                              <UnitSelect value={row.unit} onChange={(unit) => updateCabinet(row.id, { unit, lengthMode:"legacy" })} />
                               <Field label="實際單價">
                                 <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateCabinet(row.id, { actualUnitPrice: e.target.value })} />
                               </Field>
@@ -1568,11 +1589,12 @@ function App() {
                               </div>
                             ) : (
                               <div className="mt-3 grid gap-2 rounded-lg bg-white px-3 py-3 text-sm text-stone-700 md:grid-cols-4">
-                                <div>寬度台尺：<b>{row.widthFeet.toFixed(2)}</b></div>
+                                <div>{["cm", "feet"].includes(row.lengthMode) ? "計價台尺：" : "寬度台尺："}<b>{["cm", "feet"].includes(row.lengthMode) ? row.qty : row.widthFeet.toFixed(2)}</b></div>
                                 <div className="md:col-span-2">參考依據：<b>{referenceText(cabinetTypeMap[row.type] || pricing.cabinetTypes[0], row.unit)}</b></div>
                                 <div>小計：<b>NT$ {moneyRange(row.subtotal)}</b></div>
                               </div>
                             )}
+                            <LengthBilling row={row} cabinet onChange={patch => updateCabinet(row.id, patch)} />
                             <NoteField value={row.note} onChange={(note) => updateCabinet(row.id, { note })} />
                             <button className="mt-3 rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => setCabinetRows((rows) => rows.filter((item) => item.id !== row.id))}>刪除此櫃體</button>
                           </div>
@@ -1627,9 +1649,9 @@ function App() {
                               <input className={`${fullTextInputClass} wood-text-input`} value={row.customText} placeholder={`填寫${area}要施作的木作內容`} onChange={(e) => updateWood(row.id, { customText: e.target.value })} />
                             </Field>
                             <Field label="數量／尺寸">
-                              <input className={numberInputClass} type="number" min="0" value={row.qty} onChange={(e) => updateWood(row.id, { qty: editableNumber(e.target.value) })} />
+                              <input className={numberInputClass} type="number" min="0" disabled={["cm", "feet"].includes(row.lengthMode)} value={row.qty} onChange={(e) => updateWood(row.id, { qty: editableNumber(e.target.value) })} />
                             </Field>
-                            <UnitSelect value={row.unit} onChange={(unit) => updateWood(row.id, { unit })} />
+                            <UnitSelect value={row.unit} onChange={(unit) => updateWood(row.id, { unit, lengthMode:"legacy" })} />
                             <Field label="實際單價">
                               <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateWood(row.id, { actualUnitPrice: e.target.value })} />
                             </Field>
@@ -1640,10 +1662,11 @@ function App() {
                             {row.pricingMode === "direct" && <div>計價方式：<b>數量 × 單價（不套用參考價）</b></div>}
                             小計：<b>NT$ {moneyRange(row.subtotal)}</b>
                           </div>
+                          <LengthBilling row={row} onChange={patch => updateWood(row.id, patch)} />
                           <NoteField value={row.note} onChange={(note) => updateWood(row.id, { note })} />
                           <button type="button" className="custom-add" disabled={paintingExtras.some((item) => item.sourceWoodId === row.id)} onClick={() => {
                             if (!paintingExtras.some((item) => item.sourceWoodId === row.id)) {
-                              setPaintingExtras((items) => [...items, {id:crypto.randomUUID(),sourceWoodId:row.id,enabled:true,pricingMode:"direct",area:row.area,itemId:pricing.paintingExtraItems[0].id,customText:`${row.customText || row.item.name}油漆`,qty:row.qty,unit:row.unit,actualUnitPrice:"",note:row.note || ""}]);
+                              setPaintingExtras((items) => [...items, {id:crypto.randomUUID(),sourceWoodId:row.id,followWoodQuantity:true,enabled:true,pricingMode:"direct",area:row.area,itemId:pricing.paintingExtraItems[0].id,customText:`${row.customText || row.item.name}油漆`,qty:row.qty,unit:row.unit,actualUnitPrice:"",note:row.note || ""}]);
                             }
                             setShowResult(false);
                           }}>{paintingExtras.some((item) => item.sourceWoodId === row.id) ? "已加入油漆" : "＋ 加入油漆"}</button>
@@ -1862,6 +1885,7 @@ function App() {
                 {paintingExtraTotals.map((row) => (
                   <div key={row.id} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
                     <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updatePaintingExtra(row.id, { enabled })} />
+                    {row.sourceWoodId && <label className="quantity-follow"><input type="checkbox" checked={row.followWoodQuantity === true} disabled={!woodRows.some(item => item.id === row.sourceWoodId)} onChange={event => updatePaintingExtra(row.id, {followWoodQuantity:event.target.checked})} />數量與單位跟隨木作{!woodRows.some(item => item.id === row.sourceWoodId) && "（來源已刪除，保留最後數量）"}</label>}
                     <div className={`painting-fields ${row.pricingMode === "direct" ? "painting-direct" : "painting-catalog"}`}>
                       <div className="painting-area">
                         <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updatePaintingExtra(row.id, { area })} />
@@ -1880,9 +1904,9 @@ function App() {
                         <input className={fullTextInputClass} value={row.customText} onChange={(e) => updatePaintingExtra(row.id, { customText: e.target.value })} />
                       </Field>
                       <Field label="數量">
-                        <input className={numberInputClass} type="number" min="0" value={row.qty} onChange={(e) => updatePaintingExtra(row.id, { qty: editableNumber(e.target.value) })} />
+                        <input className={numberInputClass} type="number" min="0" disabled={row.followWoodQuantity === true && woodRows.some(item => item.id === row.sourceWoodId)} value={row.qty} onChange={(e) => updatePaintingExtra(row.id, { qty: editableNumber(e.target.value) })} />
                       </Field>
-                      <UnitSelect value={row.unit} onChange={(unit) => updatePaintingExtra(row.id, { unit })} />
+                      <UnitSelect value={row.unit} onChange={(unit) => updatePaintingExtra(row.id, { unit, followWoodQuantity:false })} />
                       <Field label="實際單價">
                         <div className="grid gap-1">
                           <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updatePaintingExtra(row.id, { actualUnitPrice: e.target.value })} />

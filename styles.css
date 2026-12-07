@@ -137,6 +137,11 @@ html body.bg-cream { min-height: 100vh; background: var(--shell) !important; col
 
 .wood-entry-grid { display: grid; gap: 12px; align-items: end; }
 .wood-text-input { width: 100%; }
+.length-billing { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); align-items:end; gap:12px; margin:16px 0; }
+.length-billing > *, .length-billing label { min-width:0; }
+.length-billing input,.length-billing select { width:100%; min-width:0; padding:10px; border:1px solid #74787b; border-radius:4px; }
+.quantity-follow { display:flex; align-items:center; gap:8px; margin:12px 0; }
+.quantity-follow input { width:18px; height:18px; }
 .painting-fields { display: grid; gap: 12px; align-items: end; grid-template-columns: minmax(0, 1fr); }
 .painting-fields > *, .painting-area > * { min-width: 0; }
 .painting-fields input, .painting-fields select { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
