@@ -212,6 +212,20 @@ function Field({ label, children }) {
   );
 }
 
+function MarkedUnitPriceInput({value, originalValue, onChange, className, label = "實際單價"}) {
+  const hasPrice = value !== undefined && value !== null && value !== "";
+  return <div className="grid grid-cols-2 items-end gap-2">
+    <label className="grid gap-1 text-xs font-bold text-stone-600">原始實際單價
+      <input className={className} type="number" min="0" step="any" aria-label={`${label}（原始）`} value={originalValue ?? ""} placeholder="自行填入"
+        onChange={event => onChange(event.target.value)} />
+    </label>
+    <div className="grid min-h-10 content-center rounded-md bg-cream px-2 py-1 text-xs font-bold text-stone-600">
+      <span>加價後單價</span>
+      <strong className="text-sm text-coffee">{hasPrice ? `NT$ ${money(Number(value))}` : "未填"}</strong>
+    </div>
+  </div>;
+}
+
 function AreaSelect({ value, onChange, selectedAreas, allAreas, includeWhole = false, allowCustom = false }) {
   const suggestions = areaChoices(value, selectedAreas, allAreas, includeWhole);
   const suggestionId = React.useId();
@@ -447,7 +461,7 @@ function InquiryButtons({onInquiry}) {
     onClick={() => onInquiry(format)}>匯出詢價表（{format}）</button>)}</>;
 }
 
-function Card({ title, children, defaultOpen = true, onInquiry }) {
+function Card({ title, children, defaultOpen = true, onInquiry, markupPercent, onMarkupChange, originalSubtotal, markedSubtotal }) {
   const active = React.useContext(WorkspaceContext);
   return (
     <details open={true} hidden={active !== title} className="work-panel print-card rounded-lg border border-coffee/15 bg-creamSoft shadow-md shadow-coffee/5">
@@ -456,6 +470,13 @@ function Card({ title, children, defaultOpen = true, onInquiry }) {
         <span className="rounded-md bg-wood/35 px-2.5 py-1 text-xs font-bold text-coffee">展開／收合</span>
       </summary>
       <div className="border-t border-coffee/10 p-4">
+        {onMarkupChange && <div className="no-print mb-4 flex flex-wrap items-end justify-between gap-3 rounded-md border border-coffee/15 bg-white px-4 py-3">
+          <div><strong className="text-sm">本工種加價</strong><div className="mt-1 text-xs text-stone-500">只影響本工種項目，不更動原始數量</div></div>
+          <label className="flex items-center gap-2 text-sm font-bold">加價比例
+            <input className="w-24 rounded border border-stone-400 bg-white px-3 py-2" aria-label={`${title}加價比例`} type="number" min="0" step="0.1" value={markupPercent} onChange={event => onMarkupChange(event.target.value)} />%
+          </label>
+          <div className="text-sm">原小計 <b>NT$ {moneyRange(originalSubtotal)}</b><span className="px-3">→</span>加價後 <b className="text-base">NT$ {moneyRange(markedSubtotal)}</b></div>
+        </div>}
         {onInquiry && <div className="no-print mb-3 flex flex-wrap justify-end gap-2">
           <InquiryButtons onInquiry={onInquiry} />
         </div>}
@@ -491,11 +512,28 @@ function App() {
   };
   const [activeSection, setActiveSection] = React.useState("基本資料");
   const [customTrades, setCustomTrades] = useDraftState("customTrades", []);
+  const [tradeMarkup, setTradeMarkup] = useDraftState("tradeMarkup", {});
+  const setTradeMarkupValue = (trade, value) => { setTradeMarkup(current => ({...current, [trade]: value})); setShowResult(false); };
+  const applyTradeMarkup = (rows, trade) => {
+    const factor = 1 + Math.max(0, Number(tradeMarkup[trade]) || 0) / 100;
+    return rows.map(row => factor === 1 ? row : ({...row,
+      baseActualUnitPrice: row.actualUnitPrice,
+      basePrice: row.price,
+      actualUnitPrice: row.actualUnitPrice === undefined || row.actualUnitPrice === "" ? row.actualUnitPrice : String(Number(row.actualUnitPrice) * factor),
+      price: row.price === undefined || row.price === "" ? row.price : Number(row.price) * factor,
+      subtotal: pair(row.subtotal.low * factor, row.subtotal.high * factor)
+    }));
+  };
+  const rawTradeSubtotal = rows => rows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const updateCustomTrade = (id, patch) => {
     setCustomTrades((trades) => trades.map((trade) => trade.id === id ? {...trade, ...patch} : trade));
     setShowResult(false);
   };
-  const customTotals = customTrades.map((trade) => ({...trade, subtotal: trade.rows.reduce((sum, row) => addPair(sum, enabledSubtotal(row, actualPricedPair(row.qty, row.price), pair())), pair())}));
+  const customTotals = customTrades.map((trade) => {
+    const rows = trade.rows.map(row => ({...row, subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.price), pair())}));
+    const markedRows = applyTradeMarkup(rows, `custom-${trade.id}`);
+    return {...trade, rows: markedRows, baseSubtotal: rawTradeSubtotal(rows), subtotal: rawTradeSubtotal(markedRows)};
+  });
   const customTotal = customTotals.reduce((sum, trade) => addPair(sum, trade.subtotal), pair());
   const [projectName, setProjectName] = useDraftState("projectName", "");
   const [customerName, setCustomerName] = useDraftState("customerName", "");
@@ -551,7 +589,7 @@ function App() {
 
   const visibleCabinetRows = cabinetRows.filter((row) => selectedAreas.includes(row.area));
 
-  const cabinetTotals = visibleCabinetRows.map((row) => {
+  const cabinetBaseTotals = visibleCabinetRows.map((row) => {
     const type = cabinetTypeMap[row.type] || pricing.cabinetTypes[0];
     const widthFeet = toFeet(row.widthCm);
     const billableQuantity = cabinetBillableQuantity(row);
@@ -567,10 +605,11 @@ function App() {
       subtotal: enabledSubtotal(row, actualPricedPair(billableQuantity, row.actualUnitPrice), pair())
     };
   });
+  const cabinetTotals = applyTradeMarkup(cabinetBaseTotals, "cabinet");
 
   const visibleWoodRows = woodRows.filter((row) => selectedAreas.includes(row.area));
 
-  const woodTotals = visibleWoodRows.map((row) => {
+  const woodBaseTotals = visibleWoodRows.map((row) => {
     const item = woodItemMap[row.itemId] || pricing.woodworkItems[0];
     return {
       ...row,
@@ -580,55 +619,63 @@ function App() {
       subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())
     };
   });
+  const woodTotals = applyTradeMarkup(woodBaseTotals, "wood");
 
   const cabinetTotal = cabinetTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const woodTotal = woodTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
-  const flooringTotals = floorRows.map((row) => ({
+  const flooringBaseTotals = floorRows.map((row) => ({
     ...row,
     subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())
   }));
+  const flooringTotals = applyTradeMarkup(flooringBaseTotals, "flooring");
   const flooringTotal = flooringTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
-  const plumbingExtraTotals = plumbingExtras.map((row) => ({
+  const plumbingExtraBaseTotals = plumbingExtras.map((row) => ({
     ...row,
     item: plumbingItemMap[row.itemId] || pricing.plumbingExtraItems[0],
     customText: rowText(row, plumbingItemMap[row.itemId] || pricing.plumbingExtraItems[0]),
     unit: editableUnit(row, (plumbingItemMap[row.itemId] || pricing.plumbingExtraItems[0]).unit),
     subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())
   }));
-  const paintingExtraTotals = paintingExtras.map(row => linkedPaintQuantity(row, woodRows)).map((row) => ({
+  const plumbingExtraTotals = applyTradeMarkup(plumbingExtraBaseTotals, "plumbing");
+  const paintingExtraBaseTotals = paintingExtras.map(row => linkedPaintQuantity(row, woodRows)).map((row) => ({
     ...row,
     item: paintingItemMap[row.itemId] || pricing.paintingExtraItems[0],
     customText: rowText(row, paintingItemMap[row.itemId] || pricing.paintingExtraItems[0]),
     unit: editableUnit(row, (paintingItemMap[row.itemId] || pricing.paintingExtraItems[0]).unit),
     subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())
   }));
-  const airConditioningTotals = airConditioningRows.map((row) => ({
+  const paintingExtraTotals = applyTradeMarkup(paintingExtraBaseTotals, "painting");
+  const airConditioningBaseTotals = airConditioningRows.map((row) => ({
     ...row,
     item: airConditioningItemMap[row.itemId] || pricing.airConditioningItems[0],
     customText: rowText(row, airConditioningItemMap[row.itemId] || pricing.airConditioningItems[0]),
     unit: editableUnit(row, (airConditioningItemMap[row.itemId] || pricing.airConditioningItems[0]).unit),
     subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())
   }));
-  const masonryTotals = masonryRows.map((row) => ({
+  const airConditioningTotals = applyTradeMarkup(airConditioningBaseTotals, "air");
+  const masonryBaseTotals = masonryRows.map((row) => ({
     ...row,
     item: masonryItemMap[row.itemId] || pricing.masonryItems[0],
     customText: rowText(row, masonryItemMap[row.itemId] || pricing.masonryItems[0]),
     unit: editableUnit(row, (masonryItemMap[row.itemId] || pricing.masonryItems[0]).unit),
     subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())
   }));
+  const masonryTotals = applyTradeMarkup(masonryBaseTotals, "masonry");
   const plumbingExtraTotal = plumbingExtraTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const paintingExtraTotal = paintingExtraTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const airConditioningTotal = airConditioningTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const masonryTotal = masonryTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
-  const protectionTotals = protectionRows.map((row) => ({
+  const protectionBaseTotals = protectionRows.map((row) => ({
     ...row,
     subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())
   }));
+  const protectionTotals = applyTradeMarkup(protectionBaseTotals, "protection");
   const protectionTotal = protectionTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
-  const cleanupTotals = cleanupRows.map((row) => ({
+  const cleanupBaseTotals = cleanupRows.map((row) => ({
     ...row,
     subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())
   }));
+  const cleanupTotals = applyTradeMarkup(cleanupBaseTotals, "cleanup");
   const cleanupTotal = cleanupTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const plumbingTotal = plumbingExtraTotal;
   const paintingTotal = paintingExtraTotal;
@@ -926,7 +973,7 @@ function App() {
   }, [completionDate, paymentStages, contractTotalOverride, contractOverrides, includeSigning, includeRepresentative, customerName, customerPhone, summaryTitle, basicInfo, customTrades, selectedAreas, cabinetTotal, woodTotal, flooringTotal, flooringTotals, masonryTotal, masonryTotals, protectionTotal, protectionRows, cleanupTotal, cleanupTotals, plumbingExtraTotal, plumbingTotal, plumbingExtraTotals, paintingExtraTotal, paintingTotal, paintingExtraTotals, airConditioningTotal, airConditioningTotals, estimateNoteText, comparisonSafeMode, grandTotal, managementRate, managementPercent, managementTotal, invoiceNeeded, invoiceTotal, finalTotal]);
 
   const rawEstimateRows = [
-    ...customTrades.flatMap((trade) => trade.rows.map((row) => ({enabled: row.enabled, trade: trade.name.trim() || "自訂工程", area: row.area || "全室", name: row.name.trim() || "未命名項目", note: row.note || "", qty: row.qty, unit: row.unit, unitPrice: actualUnitPriceText(row.price), subtotal: actualPricedPair(row.qty, row.price)}))),
+    ...customTotals.flatMap((trade) => trade.rows.map((row) => ({enabled: row.enabled, trade: trade.name.trim() || "自訂工程", area: row.area || "全室", name: row.name.trim() || "未命名項目", note: row.note || "", qty: row.qty, unit: row.unit, unitPriceValue: row.price, unitPrice: actualUnitPriceText(row.price), subtotal: row.subtotal}))),
     ...cabinetTotals.map((row) => ({
       enabled: row.enabled,
       trade: "櫃體工程",
@@ -1066,7 +1113,7 @@ function App() {
       ["土水工程", masonryTotals], ["保護工程", protectionTotals], ["清運廢棄物工程", cleanupTotals],
       ["水電工程", plumbingExtraTotals], ["油漆工程", paintingExtraTotals], ["空調工程", airConditioningTotals]]
       .flatMap(([trade, rows]) => inquiryItems(rows, row => row.customText).map(row => ({...row, trade}))),
-    ...customTrades.flatMap(trade => inquiryItems(trade.rows, row => row.name).map(row => ({...row, trade: trade.name.trim() || "自訂工程"})))
+    ...customTotals.flatMap(trade => inquiryItems(trade.rows, row => row.name).map(row => ({...row, trade: trade.name.trim() || "自訂工程"})))
   ];
   const estimateTradeGroups = groupEstimateRowsByTradeAndArea(estimateRows, estimateTradeOrder, estimateAreaOrder, orderReferenceRows);
   const totalRows = [
@@ -1580,7 +1627,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="櫃體工程估價" onInquiry={format => exportInquiry(format, "櫃體工程", cabinetTotals, undefined, formatCabinetRowQuantity)}>
+          <Card title="櫃體工程估價" markupPercent={tradeMarkup.cabinet ?? ""} onMarkupChange={value => setTradeMarkupValue("cabinet", value)} originalSubtotal={rawTradeSubtotal(cabinetBaseTotals)} markedSubtotal={cabinetTotal} onInquiry={format => exportInquiry(format, "櫃體工程", cabinetTotals, undefined, formatCabinetRowQuantity)}>
             <div className="grid gap-4">
               {selectedAreas.length === 0 && (
                 <div className="rounded-lg border border-dashed border-coffee/25 bg-white p-5 text-stone-600">
@@ -1639,7 +1686,7 @@ function App() {
                               </Field>
                               <UnitSelect value={row.unit} onChange={(unit) => updateCabinet(row.id, { unit, lengthMode:"legacy" })} />
                               <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
-                                <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateCabinet(row.id, { actualUnitPrice: e.target.value })} />
+                                <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} label="台尺單價" onChange={value => updateCabinet(row.id, { actualUnitPrice: value })} />
                               </Field>
                             </div>
                             {row.pricingMode === "direct" ? (
@@ -1667,7 +1714,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="木作工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "木作工程", woodTotals)}>
+          <Card title="木作工程估價" defaultOpen={false} markupPercent={tradeMarkup.wood ?? ""} onMarkupChange={value => setTradeMarkupValue("wood", value)} originalSubtotal={rawTradeSubtotal(woodBaseTotals)} markedSubtotal={woodTotal} onInquiry={format => exportInquiry(format, "木作工程", woodTotals)}>
             <div className="grid gap-4">
               {selectedAreas.length === 0 && (
                 <div className="rounded-lg border border-dashed border-coffee/25 bg-white p-5 text-stone-600">
@@ -1713,7 +1760,7 @@ function App() {
                             </Field>
                             <UnitSelect value={row.unit} onChange={(unit) => updateWood(row.id, { unit, lengthMode:"legacy" })} />
                             <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
-                              <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateWood(row.id, { actualUnitPrice: e.target.value })} />
+                              <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateWood(row.id, { actualUnitPrice: value })} />
                             </Field>
                             <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => setWoodRows((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
                           </div>
@@ -1739,7 +1786,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="地板工程" defaultOpen={false} onInquiry={format => exportInquiry(format, "地板工程", flooringTotals)}>
+          <Card title="地板工程" defaultOpen={false} markupPercent={tradeMarkup.flooring ?? ""} onMarkupChange={value => setTradeMarkupValue("flooring", value)} originalSubtotal={rawTradeSubtotal(flooringBaseTotals)} markedSubtotal={flooringTotal} onInquiry={format => exportInquiry(format, "地板工程", flooringTotals)}>
             <div className="grid gap-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="text-sm leading-7 text-stone-700">價位建議：{moneyRange(floorReference)}／坪　地板工程小計：<b>NT$ {moneyRange(flooringTotal)}</b></div>
@@ -1758,7 +1805,7 @@ function App() {
                     </Field>
                     <UnitSelect className={numberInputPanelClass} value={row.unit} onChange={(unit) => updateFloor(row.id, { unit })} />
                     <Field label="實際單價">
-                      <input className={numberInputPanelClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(event) => updateFloor(row.id, { actualUnitPrice: event.target.value })} />
+                      <MarkedUnitPriceInput className={numberInputPanelClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateFloor(row.id, { actualUnitPrice: value })} />
                     </Field>
                     <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => { if (window.confirm("確定刪除此地板區域？")) { setFloorRows((rows) => removeFloorRow(rows, row.id)); setShowResult(false); } }}>刪除</button>
                   </div>
@@ -1769,7 +1816,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="土水工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "土水工程", masonryTotals)}>
+          <Card title="土水工程估價" defaultOpen={false} markupPercent={tradeMarkup.masonry ?? ""} onMarkupChange={value => setTradeMarkupValue("masonry", value)} originalSubtotal={rawTradeSubtotal(masonryBaseTotals)} markedSubtotal={masonryTotal} onInquiry={format => exportInquiry(format, "土水工程", masonryTotals)}>
             <div className="grid gap-4">
               <div className="rounded-lg border border-coffee/20 bg-white px-3 py-3 text-sm text-stone-700">新增項目並填入實際單價後，自動列入估價。</div>
 
@@ -1806,7 +1853,7 @@ function App() {
                       </Field>
                       <UnitSelect value={row.unit} onChange={(unit) => updateMasonry(row.id, { unit })} />
                       <Field label="實際單價">
-                        <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateMasonry(row.id, { actualUnitPrice: e.target.value })} />
+                        <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateMasonry(row.id, { actualUnitPrice: value })} />
                       </Field>
                       <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50" type="button" onClick={() => setMasonryRows((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
                     </div>
@@ -1822,7 +1869,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="保護工程" defaultOpen={false} onInquiry={format => exportInquiry(format, "保護工程", protectionTotals)}>
+          <Card title="保護工程" defaultOpen={false} markupPercent={tradeMarkup.protection ?? ""} onMarkupChange={value => setTradeMarkupValue("protection", value)} originalSubtotal={rawTradeSubtotal(protectionBaseTotals)} markedSubtotal={protectionTotal} onInquiry={format => exportInquiry(format, "保護工程", protectionTotals)}>
             <div className="grid gap-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-lg font-black text-coffee">保護區域</h3>
@@ -1841,7 +1888,7 @@ function App() {
                     </Field>
                     <UnitSelect className="rounded-lg border border-coffee/20 px-3 py-2" value={row.unit} onChange={(unit) => updateProtection(row.id, { unit })} />
                     <Field label="實際單價">
-                      <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateProtection(row.id, { actualUnitPrice: e.target.value })} />
+                      <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateProtection(row.id, { actualUnitPrice: value })} />
                     </Field>
                     <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => { setProtectionRows((rows) => removeProtectionRow(rows, row.id)); setShowResult(false); }}>刪除</button>
                   </div>
@@ -1853,7 +1900,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="清運廢棄物工程" defaultOpen={false} onInquiry={format => exportInquiry(format, "清運廢棄物工程", cleanupTotals)}>
+          <Card title="清運廢棄物工程" defaultOpen={false} markupPercent={tradeMarkup.cleanup ?? ""} onMarkupChange={value => setTradeMarkupValue("cleanup", value)} originalSubtotal={rawTradeSubtotal(cleanupBaseTotals)} markedSubtotal={cleanupTotal} onInquiry={format => exportInquiry(format, "清運廢棄物工程", cleanupTotals)}>
             <div className="grid gap-4">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <h3 className="text-lg font-black text-coffee">清運單項（直接計價）</h3>
@@ -1872,7 +1919,7 @@ function App() {
                     </Field>
                     <UnitSelect className="rounded-lg border border-coffee/20 px-3 py-2" value={row.unit} onChange={(unit) => updateCleanup(row.id, { unit })} />
                     <Field label="實際單價">
-                      <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateCleanup(row.id, { actualUnitPrice: e.target.value })} />
+                      <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateCleanup(row.id, { actualUnitPrice: value })} />
                     </Field>
                     <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => { setCleanupRows((rows) => rows.filter((item) => item.id !== row.id)); setShowResult(false); }}>刪除</button>
                 </div>
@@ -1884,7 +1931,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="水電工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "水電工程", plumbingExtraTotals)}>
+          <Card title="水電工程估價" defaultOpen={false} markupPercent={tradeMarkup.plumbing ?? ""} onMarkupChange={value => setTradeMarkupValue("plumbing", value)} originalSubtotal={rawTradeSubtotal(plumbingExtraBaseTotals)} markedSubtotal={plumbingExtraTotal} onInquiry={format => exportInquiry(format, "水電工程", plumbingExtraTotals)}>
             <div className="grid gap-4">
               <div className="grid gap-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1915,7 +1962,7 @@ function App() {
                       </Field>
                       <UnitSelect value={row.unit} onChange={(unit) => updatePlumbingExtra(row.id, { unit })} />
                       <Field label="實際單價">
-                        <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updatePlumbingExtra(row.id, { actualUnitPrice: e.target.value })} />
+                        <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updatePlumbingExtra(row.id, { actualUnitPrice: value })} />
                       </Field>
                       <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50" type="button" onClick={() => setPlumbingExtras((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
                     </div>
@@ -1931,7 +1978,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="油漆工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "油漆工程", paintingExtraTotals)}>
+          <Card title="油漆工程估價" defaultOpen={false} markupPercent={tradeMarkup.painting ?? ""} onMarkupChange={value => setTradeMarkupValue("painting", value)} originalSubtotal={rawTradeSubtotal(paintingExtraBaseTotals)} markedSubtotal={paintingExtraTotal} onInquiry={format => exportInquiry(format, "油漆工程", paintingExtraTotals)}>
             <div className="grid gap-4">
               <div className="grid gap-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1969,7 +2016,7 @@ function App() {
                       <UnitSelect value={row.unit} onChange={(unit) => updatePaintingExtra(row.id, { unit, followWoodQuantity:false })} />
                       <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
                         <div className="grid gap-1">
-                          <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updatePaintingExtra(row.id, { actualUnitPrice: e.target.value })} />
+                          <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updatePaintingExtra(row.id, { actualUnitPrice: value })} />
                           {row.pricingMode !== "direct" && <small className="text-xs leading-5 text-stone-500">參考價：{referenceText(row.item)}</small>}
                         </div>
                       </Field>
@@ -1986,7 +2033,7 @@ function App() {
             </div>
           </Card>
 
-          <Card title="空調工程估價" defaultOpen={false} onInquiry={format => exportInquiry(format, "空調工程", airConditioningTotals)}>
+          <Card title="空調工程估價" defaultOpen={false} markupPercent={tradeMarkup.air ?? ""} onMarkupChange={value => setTradeMarkupValue("air", value)} originalSubtotal={rawTradeSubtotal(airConditioningBaseTotals)} markedSubtotal={airConditioningTotal} onInquiry={format => exportInquiry(format, "空調工程", airConditioningTotals)}>
             <div className="grid gap-4">
               <div className="rounded-lg border border-coffee/20 bg-white px-3 py-3 text-sm text-stone-700">新增項目並填入實際單價後，自動列入估價。</div>
 
@@ -2023,7 +2070,7 @@ function App() {
                       </Field>
                       <UnitSelect value={row.unit} onChange={(unit) => updateAirConditioning(row.id, { unit })} />
                       <Field label="實際單價">
-                        <input className={numberInputClass} type="number" min="0" value={row.actualUnitPrice} placeholder="自行填入" onChange={(e) => updateAirConditioning(row.id, { actualUnitPrice: e.target.value })} />
+                        <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateAirConditioning(row.id, { actualUnitPrice: value })} />
                       </Field>
                       <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50" type="button" onClick={() => setAirConditioningRows((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
                     </div>
@@ -2042,6 +2089,13 @@ function App() {
             <button className="custom-add" type="button" onClick={() => { const tradeId = crypto.randomUUID(); const rowId = crypto.randomUUID(); setCustomTrades((trades) => [...trades, {id: tradeId, name: "", rows: [{id: rowId, enabled: true, name: "", area: "全室", qty: 1, unit: "式", price: "", note: ""}]}]); focusNewItem(rowId); setShowResult(false); }}>＋ 新增工種</button>
             {!customTrades.length && <p className="custom-empty">尚無自訂工程</p>}
             {customTotals.map((trade) => <section className="custom-trade" key={trade.id}>
+              <div className="no-print mb-4 flex flex-wrap items-end justify-between gap-3 rounded-md border border-coffee/15 bg-white px-4 py-3">
+                <div><strong className="text-sm">本工種加價</strong><div className="mt-1 text-xs text-stone-500">只影響本工種項目，不更動原始數量</div></div>
+                <label className="flex items-center gap-2 text-sm font-bold">加價比例
+                  <input className="w-24 rounded border border-stone-400 bg-white px-3 py-2" aria-label={`${trade.name || "自訂工程"}加價比例`} type="number" min="0" step="0.1" value={tradeMarkup[`custom-${trade.id}`] ?? ""} onChange={event => setTradeMarkupValue(`custom-${trade.id}`, event.target.value)} />%
+                </label>
+                <div className="text-sm">原小計 <b>NT$ {moneyRange(trade.baseSubtotal)}</b><span className="px-3">→</span>加價後 <b className="text-base">NT$ {moneyRange(trade.subtotal)}</b></div>
+              </div>
               <div className="custom-heading">
                 <Field label="工種名稱"><input className={fullTextInputClass} placeholder="例如：玻璃工程" value={trade.name} onChange={(e) => updateCustomTrade(trade.id, {name: e.target.value})} /></Field>
                 <strong>小計 NT$ {moneyRange(trade.subtotal)}</strong>
@@ -2056,7 +2110,7 @@ function App() {
                     <td><AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={(area) => updateCustomTrade(trade.id, {rows: moveItemToArea(trade.rows, row.id, area)})} /></td>
                     <td><input aria-label="數量" placeholder="數量" type="number" min="0" step="any" value={row.qty} onChange={(e) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, qty: e.target.value !== '' ? Math.max(0, Number(e.target.value)) : e.target.value} : item)})} /></td>
                     <td><UnitSelect value={row.unit} onChange={(unit) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, unit} : item)})} /></td>
-                    <td><input aria-label="單價" placeholder="選填" type="number" min="0" step="any" value={row.price} onChange={(e) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, price: e.target.value !== '' ? Math.max(0, Number(e.target.value)) : e.target.value} : item)})} /></td>
+                    <td><MarkedUnitPriceInput className="custom-price-input" label="單價" value={row.price} originalValue={row.basePrice ?? row.price} onChange={value => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, price: value !== '' ? Math.max(0, Number(value)) : value} : item)})} /></td>
                     <td className="custom-amount">{row.price === '' ? '未填單價' : moneyRange(enabledSubtotal(row, actualPricedPair(row.qty, row.price), pair()))}</td>
                     <td><button title="刪除項目" aria-label="刪除項目" type="button" onClick={() => { if (window.confirm("確定刪除此項目？")) updateCustomTrade(trade.id, {rows: trade.rows.filter((item) => item.id !== row.id)}); }}>×</button></td>
                   </tr>

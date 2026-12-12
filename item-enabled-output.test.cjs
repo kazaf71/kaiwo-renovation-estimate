@@ -29,5 +29,6 @@ test("every standard trade and cleanup excludes disabled amounts", () => {
   const app = fs.readFileSync("./app.jsx", "utf8");
   const guardedSubtotalCount = (app.match(/enabledSubtotal\(/g) || []).length;
   assert.ok(guardedSubtotalCount >= 9, `expected at least 9 row subtotal guards, got ${guardedSubtotalCount}`);
-  assert.match(app, /const cleanupTotals = cleanupRows\.map[\s\S]*?enabledSubtotal\(row, actualPricedPair\(row\.qty, row\.actualUnitPrice\), pair\(\)\)/);
+  assert.match(app, /const cleanupBaseTotals = cleanupRows\.map[\s\S]*?enabledSubtotal\(row, actualPricedPair\(row\.qty, row\.actualUnitPrice\), pair\(\)\)/);
+  assert.match(app, /const cleanupTotals = applyTradeMarkup\(cleanupBaseTotals, "cleanup"\)/);
 });
