@@ -4,13 +4,13 @@ const fs = require("node:fs");
 
 test("unit choices keep the requested order without duplicate entries", () => {
   const { unitChoices } = require("./unit-utils.js");
-  assert.deepEqual(unitChoices("坪"), ["尺", "坪", "式", "項", "處", "樘", "片", "面", "個", "公分", "公尺"]);
+  assert.deepEqual(unitChoices("坪"), ["尺", "坪", "式", "項", "處", "樘", "片", "面", "個", "車", "公分", "公尺"]);
 });
 
 test("unit choices preserve an existing catalog unit after the common choices", () => {
   const { unitChoices } = require("./unit-utils.js");
   assert.equal(unitChoices("臺尺").at(-1), "臺尺");
-  for (const unit of ["公分", "公尺"]) {
+  for (const unit of ["公分", "公尺", "車"]) {
     assert.equal(unitChoices(unit).filter(choice => choice === unit).length, 1);
   }
 });

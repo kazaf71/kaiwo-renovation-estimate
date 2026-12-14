@@ -1107,7 +1107,7 @@ function App() {
   };
 
   const estimateAreaOrder = ["客廳", "全室", ...allAreas.filter((area) => area !== "客廳")];
-  const estimateTradeOrder = ["櫃體工程", "木作工程", "地板工程", "土水工程", "保護工程", "清運廢棄物工程", "水電工程", "油漆工程", "空調工程"];
+  const estimateTradeOrder = ["櫃體工程", "木作工程", "地板工程", "土水工程", "保護工程", "水電工程", "油漆工程", "空調工程", "清運廢棄物工程"];
   const orderReferenceRows = [
     ...[["櫃體工程", cabinetTotals], ["木作工程", woodTotals], ["地板工程", flooringTotals],
       ["土水工程", masonryTotals], ["保護工程", protectionTotals], ["清運廢棄物工程", cleanupTotals],

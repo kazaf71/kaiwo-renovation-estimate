@@ -108,6 +108,22 @@ test("estimate groups separate trades before grouping their areas", () => {
   assert.deepEqual(groupEstimateRowsByTradeAndArea([], [], []), []);
 });
 
+test("waste removal trade is always last in the estimate regardless of input order", () => {
+  const rows = [
+    { id: "cleanup", trade: "清運廢棄物工程", area: "全室", subtotal: { low: 500, high: 500 } },
+    { id: "wood", trade: "木作工程", area: "客廳", subtotal: { low: 1000, high: 1000 } },
+    { id: "paint", trade: "油漆工程", area: "客廳", subtotal: { low: 800, high: 800 } }
+  ];
+  const groups = groupEstimateRowsByTradeAndArea(
+    rows,
+    ["木作工程", "油漆工程", "清運廢棄物工程"],
+    ["客廳", "全室"]
+  );
+
+  assert.deepEqual(groups.map((group) => group.trade), ["木作工程", "油漆工程", "清運廢棄物工程"]);
+  assert.equal(groups.at(-1).areas[0].rows[0].id, "cleanup");
+});
+
 test("payment stages are consecutively numbered after blanks and deletions", () => {
   const stages = [{name:"簽約",percent:5},{name:" ",percent:10},{name:"木工進場",percent:30},{name:"尾款",percent:""}];
   assert.deepEqual(buildPaymentLines(stages), ["第一期款項：簽約，收取總金額的 5%。", "第二期款項：木工進場，收取總金額的 30%。", "第三期款項：尾款。"]);
