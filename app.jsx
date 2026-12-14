@@ -511,6 +511,7 @@ function App() {
     setPaymentStages((stages) => stages.map((stage) => stage.id === id ? {...stage, ...patch} : stage));
   };
   const [activeSection, setActiveSection] = React.useState("基本資料");
+  const [quickAddArea, setQuickAddArea] = React.useState("");
   const [customTrades, setCustomTrades] = useDraftState("customTrades", []);
   const [tradeMarkup, setTradeMarkup] = useDraftState("tradeMarkup", {});
   const setTradeMarkupValue = (trade, value) => { setTradeMarkup(current => ({...current, [trade]: value})); setShowResult(false); };
@@ -547,6 +548,33 @@ function App() {
   const [newArea, setNewArea] = React.useState("");
   const [areaMessage, setAreaMessage] = React.useState("");
   const allAreas = [...new Set([...pricing.areas, ...customAreas])];
+  React.useEffect(() => {
+    const supportedTrades = ["櫃體工程估價", "木作工程估價", "地板工程", "土水工程估價", "保護工程", "清運廢棄物工程", "水電工程估價", "油漆工程估價", "空調工程估價", "自訂工程"];
+    if (!supportedTrades.includes(activeSection)) return;
+    const syncAreaToViewport = () => {
+      const anchor = Math.max(120, window.innerHeight * 0.45);
+      const candidates = [...document.querySelectorAll("[data-quick-add-area]")]
+        .filter((element) => element.getClientRects().length && !element.closest("[hidden]") && selectedAreas.includes(element.dataset.quickAddArea));
+      if (!candidates.length) return;
+      const current = candidates.find((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.top <= anchor && rect.bottom >= anchor;
+      });
+      const target = current || candidates.reduce((nearest, element) => {
+        const distance = Math.abs(element.getBoundingClientRect().top - anchor);
+        return !nearest || distance < nearest.distance ? { element, distance } : nearest;
+      }, null)?.element;
+      const area = target?.dataset.quickAddArea;
+      if (area) setQuickAddArea((previous) => previous === area ? previous : area);
+    };
+    window.addEventListener("scroll", syncAreaToViewport, {passive: true});
+    window.addEventListener("resize", syncAreaToViewport);
+    syncAreaToViewport();
+    return () => {
+      window.removeEventListener("scroll", syncAreaToViewport);
+      window.removeEventListener("resize", syncAreaToViewport);
+    };
+  }, [activeSection, selectedAreas]);
   const addCustomArea = (event) => {
     event.preventDefault();
     const name = newArea.trim();
@@ -718,17 +746,17 @@ function App() {
     setShowResult(false);
   };
 
-  const addCleanupItem = () => {
+  const addCleanupItem = (area = selectedAreas[0] || "全室") => {
     const id = crypto.randomUUID();
-    setCleanupRows((rows) => [...rows, { id, enabled: true, area: selectedAreas[0] || "全室", customText: "", note: "", qty: 1, unit: "式", actualUnitPrice: "" }]);
+    setCleanupRows((rows) => [...rows, { id, enabled: true, area, customText: "", note: "", qty: 1, unit: "式", actualUnitPrice: "" }]);
     focusNewItem(id);
     setShowResult(false);
   };
 
-  const addFloor = () => {
+  const addFloor = (area = selectedAreas[0] || "全室") => {
     const id = crypto.randomUUID();
     setFloorRows((rows) => [...rows, {
-      id, enabled: true, area: selectedAreas[0] || "全室", customText: "地板工程",
+      id, enabled: true, area, customText: "地板工程",
       qty: "", unit: "坪", actualUnitPrice: "", note: ""
     }]);
     focusNewItem(id);
@@ -770,12 +798,12 @@ function App() {
     setShowResult(false);
   };
 
-  const addProtection = () => {
+  const addProtection = (area = selectedAreas[0] || "") => {
     const id = crypto.randomUUID();
     setProtectionRows((rows) => [...rows, {
       id,
       enabled: true,
-      area: "",
+      area,
       customText: "保護工程",
       note: "",
       qty: 1,
@@ -842,10 +870,10 @@ function App() {
     setShowResult(false);
   };
 
-  const addPlumbingExtra = () => {
+  const addPlumbingExtra = (area = selectedAreas[0] || "客廳") => {
     const item = pricing.plumbingExtraItems[0];
     const id = crypto.randomUUID();
-    setPlumbingExtras((rows) => [...rows, { id, enabled: true, area: selectedAreas[0] || "客廳", itemId: item.id, customText: itemDisplayName(item), note: "", qty: 1, unit: item.unit, low: item.low, high: item.high, fixed: "", actualUnitPrice: "" }]);
+    setPlumbingExtras((rows) => [...rows, { id, enabled: true, area, itemId: item.id, customText: itemDisplayName(item), note: "", qty: 1, unit: item.unit, low: item.low, high: item.high, fixed: "", actualUnitPrice: "" }]);
     focusNewItem(id);
     setShowResult(false);
   };
@@ -857,10 +885,10 @@ function App() {
     setShowResult(false);
   };
 
-  const addPaintingExtra = () => {
+  const addPaintingExtra = (area = selectedAreas[0] || "客廳") => {
     const item = pricing.paintingExtraItems[0];
     const id = crypto.randomUUID();
-    setPaintingExtras((rows) => [...rows, { id, enabled: true, area: selectedAreas[0] || "客廳", itemId: item.id, customText: itemDisplayName(item), note: "", qty: 1, unit: item.unit, low: item.low, high: item.high, fixed: "", actualUnitPrice: "" }]);
+    setPaintingExtras((rows) => [...rows, { id, enabled: true, area, itemId: item.id, customText: itemDisplayName(item), note: "", qty: 1, unit: item.unit, low: item.low, high: item.high, fixed: "", actualUnitPrice: "" }]);
     focusNewItem(id);
     setShowResult(false);
   };
@@ -872,10 +900,10 @@ function App() {
     setShowResult(false);
   };
 
-  const addAirConditioning = () => {
+  const addAirConditioning = (area = selectedAreas[0] || "客廳") => {
     const item = pricing.airConditioningItems[0];
     const id = crypto.randomUUID();
-    setAirConditioningRows((rows) => [...rows, { id, enabled: true, area: selectedAreas[0] || "客廳", itemId: item.id, customText: itemDisplayName(item), note: "", qty: 1, unit: item.unit, low: item.low, high: item.high, fixed: "", actualUnitPrice: "" }]);
+    setAirConditioningRows((rows) => [...rows, { id, enabled: true, area, itemId: item.id, customText: itemDisplayName(item), note: "", qty: 1, unit: item.unit, low: item.low, high: item.high, fixed: "", actualUnitPrice: "" }]);
     focusNewItem(id);
     setShowResult(false);
   };
@@ -887,10 +915,10 @@ function App() {
     setShowResult(false);
   };
 
-  const addMasonry = () => {
+  const addMasonry = (area = selectedAreas[0] || "廁所／浴室") => {
     const item = pricing.masonryItems[0];
     const id = crypto.randomUUID();
-    setMasonryRows((rows) => [...rows, { id, enabled: true, area: selectedAreas[0] || "廁所／浴室", itemId: item.id, customText: itemDisplayName(item), note: "", qty: 1, unit: item.unit, low: item.low, high: item.high, fixed: "", actualUnitPrice: "" }]);
+    setMasonryRows((rows) => [...rows, { id, enabled: true, area, itemId: item.id, customText: itemDisplayName(item), note: "", qty: 1, unit: item.unit, low: item.low, high: item.high, fixed: "", actualUnitPrice: "" }]);
     focusNewItem(id);
     setShowResult(false);
   };
@@ -900,6 +928,39 @@ function App() {
     setMasonryRows((rows) => [...rows, { id, enabled: true, pricingMode: "direct", area: selectedAreas[0] || "廁所／浴室", itemId: pricing.masonryItems[0].id, customText: "", note: "", qty: 1, unit: "式", low: 0, high: 0, fixed: "", actualUnitPrice: "" }]);
     focusNewItem(id);
     setShowResult(false);
+  };
+
+  const quickAddTrades = [
+    ["櫃體工程估價", "櫃體工程"], ["木作工程估價", "木作工程"], ["地板工程", "地板工程"],
+    ["土水工程估價", "土水工程"], ["保護工程", "保護工程"], ["清運廢棄物工程", "廢棄物清運"],
+    ["水電工程估價", "水電工程"], ["油漆工程估價", "油漆工程"], ["空調工程估價", "空調工程"],
+    ["自訂工程", "自訂工程"]
+  ];
+  const addQuickTradeItem = () => {
+    const area = selectedAreas.includes(quickAddArea) ? quickAddArea : selectedAreas[0];
+    if (!area) return;
+    setShowResult(false);
+    switch (activeSection) {
+      case "櫃體工程估價": return addCabinet(area);
+      case "木作工程估價": return addWood(area);
+      case "地板工程": return addFloor(area);
+      case "土水工程估價": return addMasonry(area);
+      case "保護工程": return addProtection(area);
+      case "清運廢棄物工程": return addCleanupItem(area);
+      case "水電工程估價": return addPlumbingExtra(area);
+      case "油漆工程估價": return addPaintingExtra(area);
+      case "空調工程估價": return addAirConditioning(area);
+      case "自訂工程": {
+        const rowId = crypto.randomUUID();
+        const row = {id: rowId, enabled: true, name: "", area, qty: 1, unit: "式", price: "", note: ""};
+        setCustomTrades((trades) => trades.length
+          ? trades.map((trade, index) => index === 0 ? {...trade, rows: [...trade.rows, row]} : trade)
+          : [{id: crypto.randomUUID(), name: "自訂工程", rows: [row]}]);
+        focusNewItem(rowId);
+        return;
+      }
+      default: return;
+    }
   };
 
   const toggleArea = (area) => {
@@ -1555,7 +1616,7 @@ function App() {
 
   return (
     <WorkspaceContext.Provider value={activeSection}>
-    <main className="trial-workspace mx-auto w-full max-w-[1680px] px-4 py-4 sm:px-6 xl:px-8">
+    <main className="trial-workspace mx-auto w-full max-w-[1680px] px-4 py-4 pb-28 sm:px-6 xl:px-8">
       <header className="mb-6 rounded-lg border border-coffee/15 bg-creamSoft/90 p-5 shadow-xl shadow-coffee/10 md:p-8">
         <div className="header-row grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
@@ -1640,7 +1701,7 @@ function App() {
                 const areaTotal = areaRows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
 
                 return (
-                  <section key={area} className="rounded-lg border border-coffee/15 bg-white p-4">
+                  <section key={area} data-quick-add-area={area} className="rounded-lg border border-coffee/15 bg-white p-4">
                     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <h3 className="text-xl font-black text-coffee">{area}區櫃體工程</h3>
@@ -1727,7 +1788,7 @@ function App() {
                 const areaTotal = areaRows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
 
                 return (
-                  <section key={area} className="rounded-lg border border-coffee/15 bg-white p-4">
+                  <section key={area} data-quick-add-area={area} className="rounded-lg border border-coffee/15 bg-white p-4">
                     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <h3 className="text-lg font-black text-coffee">{area}區木作工程</h3>
                       <div className="flex flex-wrap items-center gap-3">
@@ -1793,7 +1854,7 @@ function App() {
                 <button className="rounded-lg border border-coffee/20 bg-wood/25 px-4 py-2 text-sm font-black text-coffee" type="button" onClick={addFloor}>新增地板單項（直接計價）</button>
               </div>
               {flooringTotals.map((row) => (
-                <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
+                <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
                   <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateFloor(row.id, { enabled })} />
                   <div className="grid gap-3 md:grid-cols-[130px_1fr_100px_90px_120px_auto] md:items-end">
                     <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={(area) => updateFloor(row.id, { area })} />
@@ -1834,7 +1895,7 @@ function App() {
                 </div>
 
                 {masonryTotals.map((row) => (
-                  <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
+                  <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
                     <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateMasonry(row.id, { enabled })} />
                     <div className={`grid gap-3 md:items-end ${row.pricingMode === "direct" ? "md:grid-cols-[130px_1fr_90px_90px_120px_auto]" : "md:grid-cols-[130px_1fr_1fr_90px_90px_120px_auto]"}`}>
                       <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updateMasonry(row.id, { area })} />
@@ -1876,7 +1937,7 @@ function App() {
                 <button className="rounded-lg border border-coffee/20 bg-wood/25 px-4 py-2 text-sm font-black text-coffee" type="button" onClick={addProtection}>新增保護單項（直接計價）</button>
               </div>
               {protectionTotals.map((row) => (
-                <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
+                <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
                   <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateProtection(row.id, { enabled })} />
                   <div className="grid gap-3 md:grid-cols-[130px_1fr_100px_100px_140px_auto] md:items-end">
                     <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={(area) => updateProtection(row.id, { area })} />
@@ -1907,7 +1968,7 @@ function App() {
                 <button className="rounded-lg border border-coffee/20 bg-wood/25 px-4 py-2 text-sm font-black text-coffee" type="button" onClick={addCleanupItem}>新增清運單項（直接計價）</button>
               </div>
               {cleanupTotals.map((row) => (
-                  <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
+                  <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
                   <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateCleanup(row.id, { enabled })} />
                   <div className="grid gap-3 md:grid-cols-[130px_1fr_100px_100px_140px_auto] md:items-end">
                     <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={(area) => updateCleanup(row.id, { area })} />
@@ -1943,7 +2004,7 @@ function App() {
                 </div>
 
                 {plumbingExtraTotals.map((row) => (
-                  <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
+                <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
                     <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updatePlumbingExtra(row.id, { enabled })} />
                     <div className={`grid gap-3 md:items-end ${row.pricingMode === "direct" ? "md:grid-cols-[130px_1fr_90px_90px_120px_auto]" : "md:grid-cols-[130px_1fr_1fr_90px_90px_120px_auto]"}`}>
                       <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updatePlumbingExtra(row.id, { area })} />
@@ -1990,7 +2051,7 @@ function App() {
                 </div>
 
                 {paintingExtraTotals.map((row) => (
-                  <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
+                  <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
                     <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updatePaintingExtra(row.id, { enabled })} />
                     {row.sourceWoodId && <label className="quantity-follow"><input type="checkbox" checked={row.followWoodQuantity === true} disabled={!woodRows.some(item => item.id === row.sourceWoodId)} onChange={event => updatePaintingExtra(row.id, {followWoodQuantity:event.target.checked})} />數量與單位跟隨木作{!woodRows.some(item => item.id === row.sourceWoodId) && "（來源已刪除，保留最後數量）"}</label>}
                     <div className={`painting-fields ${row.pricingMode === "direct" ? "painting-direct" : "painting-catalog"}`}>
@@ -2051,7 +2112,7 @@ function App() {
                 </div>
 
                 {airConditioningTotals.map((row) => (
-                  <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
+                  <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
                     <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateAirConditioning(row.id, { enabled })} />
                     <div className={`grid gap-3 md:items-end ${row.pricingMode === "direct" ? "md:grid-cols-[130px_1fr_90px_90px_120px_auto]" : "md:grid-cols-[130px_1fr_1fr_90px_90px_120px_auto]"}`}>
                       <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updateAirConditioning(row.id, { area })} />
@@ -2104,7 +2165,7 @@ function App() {
               </div>
               <div className="custom-table-wrap"><table className="custom-table"><thead><tr><th>顯示／計價</th><th>項目</th><th>施工區域</th><th>數量</th><th>單位</th><th>單價</th><th>單項總價</th><th></th></tr></thead><tbody>
                 {trade.rows.map((row) => <React.Fragment key={row.id}>
-                  <tr data-estimate-item-id={row.id} className={isItemEnabled(row) ? "" : "item-paused"}>
+                  <tr data-estimate-item-id={row.id} data-quick-add-area={row.area} className={isItemEnabled(row) ? "" : "item-paused"}>
                     <td><ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, enabled} : item)})} /></td>
                     <td><input aria-label="項目" placeholder="項目" value={row.name} onChange={(e) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, name: e.target.value} : item)})} /></td>
                     <td><AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={(area) => updateCustomTrade(trade.id, {rows: moveItemToArea(trade.rows, row.id, area)})} /></td>
@@ -2340,6 +2401,18 @@ function App() {
         <b className="text-coffee">免責說明：</b>
         此為線上初估金額，實際報價仍需依現場丈量、材質選擇、施工條件與圖面內容為準。
       </footer>
+      {quickAddTrades.some(([title]) => title === activeSection) && <div className="no-print fixed inset-x-0 bottom-0 z-50 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
+        <div className="mx-auto flex w-full max-w-[520px] items-end gap-2 rounded-lg border border-coffee/20 bg-white/95 p-2 shadow-xl shadow-coffee/20 backdrop-blur">
+          <label className="min-w-0 flex-1 text-xs font-bold text-coffee">施工區域
+            <select aria-label="新增項目的施工區域" className="mt-1 block w-full rounded-md border border-coffee/20 bg-cream px-3 py-2 text-sm" value={selectedAreas.includes(quickAddArea) ? quickAddArea : selectedAreas[0] || ""} disabled={selectedAreas.length === 0} onChange={(event) => setQuickAddArea(event.target.value)}>
+              {selectedAreas.length ? selectedAreas.map((area) => <option key={area} value={area}>{area}</option>) : <option value="">請先勾選施工區域</option>}
+            </select>
+          </label>
+          <button type="button" onClick={addQuickTradeItem} disabled={selectedAreas.length === 0} className="flex h-10 shrink-0 items-center gap-2 rounded-md bg-coffee px-4 text-sm font-black text-white shadow-sm hover:bg-cocoa focus:outline-none focus:ring-2 focus:ring-wood disabled:cursor-not-allowed disabled:opacity-50">
+            <span aria-hidden="true" className="text-lg leading-none">＋</span>新增項目
+          </button>
+        </div>
+      </div>}
     </main>
     </WorkspaceContext.Provider>
   );
