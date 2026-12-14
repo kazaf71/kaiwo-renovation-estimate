@@ -226,7 +226,7 @@ function MarkedUnitPriceInput({value, originalValue, onChange, className, label 
   </div>;
 }
 
-function AreaSelect({ value, onChange, selectedAreas, allAreas, includeWhole = false, allowCustom = false }) {
+function AreaSelect({ value, onChange, selectedAreas, allAreas, includeWhole = true, allowCustom = false }) {
   const suggestions = areaChoices(value, selectedAreas, allAreas, includeWhole);
   const suggestionId = React.useId();
   return (
@@ -949,8 +949,7 @@ function App() {
     ["自訂工程", "自訂工程"]
   ];
   const addQuickTradeItem = () => {
-    const area = selectedAreas.includes(quickAddArea) ? quickAddArea : selectedAreas[0];
-    if (!area) return;
+    const area = quickAddArea === "全室" || selectedAreas.includes(quickAddArea) ? quickAddArea : selectedAreas[0] || "全室";
     setShowResult(false);
     switch (activeSection) {
       case "櫃體工程估價": return addCabinet(area);
@@ -2071,7 +2070,8 @@ function App() {
                         <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updatePaintingExtra(row.id, { area })} />
                         <select aria-label="施工區域快選" className={fullTextInputClass} value="" onChange={(event) => { if(event.target.value) updatePaintingExtra(row.id, {area:event.target.value}); }}>
                           <option value="">區域快選</option>
-                          {selectedAreas.map((area) => <option key={area} value={area}>{area}</option>)}
+                          <option value="全室">全室</option>
+                          {selectedAreas.filter((area) => area !== "全室").map((area) => <option key={area} value={area}>{area}</option>)}
                         </select>
                       </div>
                       {row.pricingMode !== "direct" && (
@@ -2417,11 +2417,12 @@ function App() {
       {quickAddTrades.some(([title]) => title === activeSection) && <div className="no-print fixed inset-x-0 bottom-0 z-50 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+12px)]">
         <div className="mx-auto flex w-full max-w-[520px] items-end gap-2 rounded-lg border border-coffee/20 bg-white/95 p-2 shadow-xl shadow-coffee/20 backdrop-blur">
           <label className="min-w-0 flex-1 text-xs font-bold text-coffee">施工區域
-            <select aria-label="新增項目的施工區域" className="mt-1 block w-full rounded-md border border-coffee/20 bg-cream px-3 py-2 text-sm" value={selectedAreas.includes(quickAddArea) ? quickAddArea : selectedAreas[0] || ""} disabled={selectedAreas.length === 0} onChange={(event) => setQuickAddArea(event.target.value)}>
-              {selectedAreas.length ? selectedAreas.map((area) => <option key={area} value={area}>{area}</option>) : <option value="">請先勾選施工區域</option>}
+            <select aria-label="新增項目的施工區域" className="mt-1 block w-full rounded-md border border-coffee/20 bg-cream px-3 py-2 text-sm" value={quickAddArea === "全室" || selectedAreas.includes(quickAddArea) ? quickAddArea : selectedAreas[0] || "全室"} onChange={(event) => setQuickAddArea(event.target.value)}>
+              <option value="全室">全室</option>
+              {selectedAreas.filter((area) => area !== "全室").map((area) => <option key={area} value={area}>{area}</option>)}
             </select>
           </label>
-          <button type="button" onClick={addQuickTradeItem} disabled={selectedAreas.length === 0} className="flex h-10 shrink-0 items-center gap-2 rounded-md bg-coffee px-4 text-sm font-black text-white shadow-sm hover:bg-cocoa focus:outline-none focus:ring-2 focus:ring-wood disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" onClick={addQuickTradeItem} className="flex h-10 shrink-0 items-center gap-2 rounded-md bg-coffee px-4 text-sm font-black text-white shadow-sm hover:bg-cocoa focus:outline-none focus:ring-2 focus:ring-wood">
             <span aria-hidden="true" className="text-lg leading-none">＋</span>新增項目
           </button>
         </div>

@@ -8,9 +8,11 @@ test("active trade shows a fixed add control limited to selected areas", () => {
   assert.match(app, /aria-label="新增項目的施工區域"/);
   assert.match(app, /quickAddTrades\.some\(\(\[title\]\) => title === activeSection\)[\s\S]*?fixed inset-x-0 bottom-0/);
   assert.doesNotMatch(app, /aria-label="新增項目的工種"/);
-  assert.match(app, /selectedAreas\.length \? selectedAreas\.map\(\(area\)/);
-  assert.match(app, /disabled=\{selectedAreas\.length === 0\}/);
-  assert.match(app, /if \(!area\) return;/);
+  assert.match(app, /<option value="全室">全室<\/option>[\s\S]*?selectedAreas\.filter\(\(area\) => area !== "全室"\)/);
+  assert.match(app, /quickAddArea === "全室" \|\| selectedAreas\.includes\(quickAddArea\)[\s\S]*?selectedAreas\[0\] \|\| "全室"/);
+  assert.doesNotMatch(app, /disabled=\{selectedAreas\.length === 0\}/);
+  assert.match(app, /const area = quickAddArea === "全室" \|\| selectedAreas\.includes\(quickAddArea\) \? quickAddArea : selectedAreas\[0\] \|\| "全室"/);
+  assert.match(app, /includeWhole = true/);
   assert.match(app, /addEventListener\("scroll", syncAreaToViewport/);
   assert.match(app, /selectedAreas\.includes\(element\.dataset\.quickAddArea\)/);
   assert.match(app, /data-quick-add-area=\{row\.area\}/);
