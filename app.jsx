@@ -294,6 +294,17 @@ const workSections = ["基本資料", "需要估價的區域", "櫃體工程估�
 
 const inquiryHeaders = ["編號", "施工區域", "項目", "數量", "單位", "單價", "廠商備註"];
 const inquiryCompanyName = "楷沃室內裝修有限公司";
+function inquiryRegion(location) {
+  const value = String(location || "").trim();
+  const district = value.match(/^(.{1,4}市.{1,3}[區鎮鄉]|.{1,3}[區鎮鄉])/);
+  if (district) return district[1];
+  const road = value.search(/路|街|大道|巷/);
+  return road > 0 ? value.slice(0, road) : value || "未填地區";
+}
+function inquiryTitle({date, location, projectName, tradeName}) {
+  const day = `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}`;
+  return `${day}｜${inquiryRegion(location)}｜${String(projectName || "未填案名").trim()}｜${tradeName}詢價表`;
+}
 const inquiryWhite = "#ffffff";
 const inquiryGray = "#f2f2f2";
 const inquiryAlignment = (index, header = false) =>
@@ -1144,7 +1155,7 @@ function App() {
   const estimateRows = rawEstimateRows.map((row) => toComparisonSafeRow(row, comparisonSafeMode, `NT$ ${moneyRange(row.subtotal)}`));
   const exportInquiry = async (format, tradeName, rows, getName = row => row.customText, getQuantity) => {
     const cells = inquiryCells(inquiryItems(rows, getName, getQuantity), selectedAreas);
-    const title = `${tradeName}｜詢價表`;
+    const title = inquiryTitle({date: new Date(), location: projectLocation, projectName, tradeName});
     const filename = `${tradeName.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 80)}-詢價表.${format.toLowerCase()}`;
     try {
       if (format === "PDF") {
@@ -2200,7 +2211,8 @@ function App() {
         <aside className="2xl:sticky 2xl:top-4">
           <div className="print-card rounded-lg border border-coffee/15 bg-creamSoft p-4 shadow-lg shadow-coffee/10">
             <p className="text-xs font-black uppercase tracking-normal text-cocoa">Live Estimate</p>
-            <h2 className="mt-1 text-2xl font-black text-coffee">{finalTotalLabel}</h2>
+            <p className="mt-2 break-words text-2xl font-black text-coffee">{projectName.trim() || "尚未填寫案名"}</p>
+            <h2 className="mt-1 text-2xl font-normal text-coffee">{finalTotalLabel}</h2>
             <div className="mt-4 rounded-lg bg-wood/20 p-4">
               <PriceRange range={finalTotal} large />
             </div>
