@@ -303,7 +303,8 @@ function inquiryRegion(location) {
 }
 function inquiryTitle({date, location, projectName, tradeName}) {
   const day = `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}`;
-  return `${day}｜${inquiryRegion(location)}｜${String(projectName || "未填案名").trim()}｜${tradeName}詢價表`;
+  const identifier = String(projectName || "").trim() || inquiryRegion(location);
+  return `${day}｜${identifier}｜${tradeName}詢價表`;
 }
 const inquiryWhite = "#ffffff";
 const inquiryGray = "#f2f2f2";
