@@ -8,6 +8,7 @@ test("inquiry export title includes date, location, project, and trade", () => {
   assert.match(app, /function inquiryTitle\(\{date, location, projectName, tradeName\}\)/);
   assert.match(app, /return `\$\{day\}｜\$\{inquiryRegion\(location\)\}｜\$\{String\(projectName \|\| "未填案名"\)\.trim\(\)\}｜\$\{tradeName\}詢價表`/);
   assert.match(app, /inquiryTitle\(\{date: new Date\(\), location: projectLocation, projectName, tradeName\}\)/);
+  assert.match(app, /const filename = `\$\{title\.replace\(\/\[\\\\\/:\*\?"<>\|\\x00-\\x1f\]\/g, "_"\)\.slice\(0, 140\)\}\.\$\{format\.toLowerCase\(\)\}`/);
 });
 
 test("inquiry preview shows the four requested identifiers above its table", () => {

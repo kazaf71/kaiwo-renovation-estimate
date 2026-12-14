@@ -1156,7 +1156,7 @@ function App() {
   const exportInquiry = async (format, tradeName, rows, getName = row => row.customText, getQuantity) => {
     const cells = inquiryCells(inquiryItems(rows, getName, getQuantity), selectedAreas);
     const title = inquiryTitle({date: new Date(), location: projectLocation, projectName, tradeName});
-    const filename = `${tradeName.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 80)}-詢價表.${format.toLowerCase()}`;
+    const filename = `${title.replace(/[\\/:*?"<>|\x00-\x1f]/g, "_").slice(0, 140)}.${format.toLowerCase()}`;
     try {
       if (format === "PDF") {
         if (document.fonts?.ready) await document.fonts.ready;
