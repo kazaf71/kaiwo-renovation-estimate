@@ -31,6 +31,7 @@ function calculatePreviewPayments(total, stages, overrides) {
   const balance = valid && excess === 0 ? total - earlierSum : null;
   return { earlier, earlierSum, balance, valid, excess, incomplete: earlier.includes(null) };
 }
+const paymentStageName = (stage, last) => last && !stage.name.includes("尾款") ? `${stage.name.trim()}（尾款）` : stage.name.trim();
 function contractPreviewDate(now = new Date()) {
   return new Intl.DateTimeFormat("zh-TW", {
     calendar: "gregory", timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit"
@@ -41,15 +42,16 @@ function buildContractDocument({total, totalLabel = "工程總價", stages = [],
   includeRepresentative = false, customerName = "", customerPhone = "", contractorPhone = "", now = new Date()}) {
   const named = stages.filter(stage => stage.name.trim());
   const active = named.length ? named : defaultContractStages;
-  const {earlier, valid} = calculatePreviewPayments(total, active, overrides);
+  const {earlier, balance, valid} = calculatePreviewPayments(total, active, overrides);
   const sectionText = ([number, title, text]) => `${number}．${title}：${text}`;
   const totalText = Number.isSafeInteger(total) && total >= 0 ? `NT$ ${contractMoney(total)}` : "—";
   return {
     clauses: [...contractBeforePayment.map(sectionText), `4．工程總價與付款辦法：${contractPriceClause} ${totalLabel}：${totalText}。`,
       ...contractAfterPayment.map(sectionText)],
-    payments: (named.length || earlier.some(amount => amount !== null) ? active.slice(0,-1) : []).map((stage,i) => {
-      const amount = earlier[i];
-      return [`第 ${i+1} 期`, stage.name.trim(), valid && amount !== null && total > 0
+    payments: (named.length ? active : []).map((stage,i) => {
+      const last = i === active.length - 1;
+      const amount = last ? balance : earlier[i];
+      return [`第 ${i+1} 期`, paymentStageName(stage, last), valid && amount !== null && total > 0
         ? (amount / total).toLocaleString("zh-TW", {style:"percent", maximumFractionDigits:2}) : "—",
         Number.isSafeInteger(amount) && amount >= 0 ? contractMoney(amount) : "—"];
     }),
@@ -115,7 +117,7 @@ function ContractPreview({mode, onClose, basicInfo, customerName, customerPhone,
   const activeRows = rows.length ? rows : defaultContractStages;
   const total = previewNumber(totalOverride) ?? Math.round(finalTotal);
   const {earlier, earlierSum, balance, valid, excess, incomplete} = calculatePreviewPayments(total, activeRows, overrides);
-  const displayedRows = internal ? activeRows : rows.length || earlier.some(amount => amount !== null) ? activeRows.slice(0,-1) : [];
+  const displayedRows = internal ? activeRows : rows.length ? activeRows : [];
   const money = amount => amount.toLocaleString("zh-TW");
   const input = "w-full min-w-0 rounded border border-stone-400 bg-white px-2 py-2";
   const clauses = (items) => items.map(([n, name, sentence]) => <section key={n}>
@@ -155,10 +157,10 @@ function ContractPreview({mode, onClose, basicInfo, customerName, customerPhone,
         {displayedRows.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[440px] border-collapse text-left">
           <thead className="bg-stone-100"><tr>{contractPaymentHeaders.map(header => <th key={header} className="p-2">{header}</th>)}</tr></thead>
           <tbody>{displayedRows.map((stage, i)=>{
-            const last = internal && i === activeRows.length - 1;
+            const last = i === activeRows.length - 1;
             const amount = last ? balance : earlier[i];
             return <tr key={stage.id} className={last ? "bg-stone-100 font-bold" : "border-b border-stone-200"}>
-            <td className="p-2">第 {i+1} 期</td><td className="p-2">{stage.name}{last && "（自動尾款）"}</td>
+            <td className="p-2">第 {i+1} 期</td><td className="p-2">{internal ? stage.name + (last ? "（自動尾款）" : "") : paymentStageName(stage, last)}</td>
             <td className="p-2">{valid && amount !== null && total > 0 ? (amount / total).toLocaleString("zh-TW", {style: "percent", maximumFractionDigits: 2}) : "—"}</td>
             <td className="w-36 p-2">{!internal ? (Number.isSafeInteger(amount) && amount >= 0 ? money(amount) : "—") : last ? <output aria-label="自動尾款">{amount === null ? "—" : money(amount)}</output> : <input aria-label={`第 ${i+1} 期金額`} className={input} type="number" min="0" step="1" value={overrides[stage.id] ?? amount ?? ""} onChange={e=>{
               const value = e.target.value;
