@@ -124,16 +124,40 @@ html body.bg-cream { min-height: 100vh; background: var(--shell) !important; col
 .custom-trade { margin-top: 12px; padding: 20px 0; border-top: 1px solid var(--shell); }
 .custom-heading { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
 .custom-heading > label { flex: 1; min-width: 180px; }
-.custom-heading > button, .custom-table button { width: 32px; height: 32px; font-size: 22px; }
-.custom-table-wrap { overflow-x: auto; }
-.custom-table { width: 100%; min-width: 660px; border-collapse: collapse; font-size: 13px; }
-.custom-table th { padding: 9px 6px; background: var(--panel); text-align: left; white-space: nowrap; }
-.custom-table td { padding: 8px 4px; border-bottom: 1px solid var(--shell); }
-.custom-table input, .custom-table select { width: 100%; min-width: 60px; padding: 8px 6px; border: 1px solid var(--shell); border-radius: 4px; background: white; }
-.custom-table th:first-child { width: 110px; }
-.custom-table th:nth-child(2) { width: 28%; }
-.custom-table th:nth-child(4), .custom-table th:nth-child(5) { width: 10%; }
-.custom-amount { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.custom-heading-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.inquiry-button { flex: 0 0 auto; white-space: nowrap; }
+.custom-heading > button[aria-label="刪除工種"], .custom-table button { width: 36px; height: 36px; font-size: 20px; }
+.custom-table { display: block; width: 100%; border-collapse: collapse; font-size: 13px; }
+.custom-table thead { display: none; }
+.custom-table tbody, .custom-note-row, .custom-note-row td { display: block; }
+.custom-table .custom-entry-row {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  align-items: end; gap: 12px; padding: 14px 0; border-top: 1px solid var(--shell);
+}
+.custom-table td { display: block; min-width: 0; padding: 0; }
+.custom-table input:not([type="checkbox"]), .custom-table select {
+  width: 100%; min-width: 0; max-width: 100%; padding: 8px 6px;
+  border: 1px solid var(--shell); border-radius: 4px;
+}
+.custom-table .item-enabled-toggle { margin: 0; }
+.custom-amount { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.custom-note-row td { padding-bottom: 14px; }
+
+.work-panel .entry-fields {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)) !important;
+  align-items: end; gap: 12px;
+}
+.work-panel .entry-fields > *, .work-panel .entry-fields label,
+.custom-table .custom-entry-row label { min-width: 0; }
+.work-panel .entry-fields > *, .work-panel .entry-fields .painting-area {
+  grid-column: auto !important; max-width: 100%;
+}
+.work-panel .entry-fields input:not([type="checkbox"]), .work-panel .entry-fields select {
+  width: 100%; min-width: 0; max-width: 100%;
+}
+.marked-price-fields {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 8px; align-items: end;
+}
 
 .wood-entry-grid { display: grid; gap: 12px; align-items: end; }
 .wood-text-input { width: 100%; }
