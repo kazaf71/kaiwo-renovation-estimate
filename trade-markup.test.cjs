@@ -25,7 +25,7 @@ test("trade price editors show the editable original rate beside the marked rate
   assert.match(app, /原始實際單價/);
   assert.match(app, /加價後單價/);
   assert.match(app, /onChange=\{event => onChange\(event\.target\.value\)\}/);
-  assert.equal((app.match(/<MarkedUnitPriceInput /g) || []).length, 10);
+  assert.equal((app.match(/<MarkedUnitPriceInput /g) || []).length, 11);
 });
 
 test("estimate details and inquiry ordering use marked custom trade values", () => {

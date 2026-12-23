@@ -3,6 +3,14 @@ const assert = require("node:assert/strict");
 const { areaChoices, moveItemToArea, migrateProtectionRows, updateProtectionRow, removeProtectionRow } = require("./area-utils.js");
 const fs = require("node:fs");
 
+test("whole-house area is offered first and selected for new drafts", () => {
+  const app = fs.readFileSync("./app.jsx", "utf8");
+  assert.match(app, /useDraftState\("selectedAreas", \["全室"\]\)/);
+  assert.match(app, /new Set\(\["全室", \.\.\.pricing\.areas, \.\.\.customAreas\]\)/);
+  assert.match(app, /ensureWholeArea\(area\); setWoodRows/);
+  assert.match(app, /ensureWholeArea\(area\); setCabinetRows/);
+});
+
 test("area choices keep the item's current area and offer selected destinations", () => {
   assert.deepEqual(
     areaChoices("主臥室", ["次臥室1", "次臥室2"], ["客廳", "主臥室", "次臥室1", "次臥室2"]),
