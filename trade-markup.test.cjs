@@ -16,7 +16,7 @@ test("each built-in trade places an independent markup control on its trade pane
 
 test("markup scales both line prices and subtotals and is included in estimate exports", () => {
   assert.match(app, /actualUnitPrice: row\.actualUnitPrice === undefined \|\| row\.actualUnitPrice === ""[\s\S]*?Number\(row\.actualUnitPrice\) \* factor/);
-  assert.match(app, /subtotal: pair\(row\.subtotal\.low \* factor, row\.subtotal\.high \* factor\)/);
+  assert.match(app, /subtotal: roundMoneyPair\(row\.subtotal, factor\)/);
   assert.match(app, /const rawEstimateRows = \[[\s\S]*?cabinetTotals[\s\S]*?woodTotals[\s\S]*?paintingExtraTotals/);
 });
 

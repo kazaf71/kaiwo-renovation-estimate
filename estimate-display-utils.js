@@ -3,9 +3,24 @@
   if (typeof module === "object" && module.exports) module.exports = api;
   root.KaiwoEstimateDisplay = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
-  const toComparisonSafeRow = (row, enabled, subtotalText) => enabled
-    ? { ...row, qty: 1, unit: "式", unitPrice: subtotalText }
-    : toSelectedLengthUnit(row);
+  const toComparisonSafeRow = (row, enabled, subtotalText) => {
+    const display = toSelectedLengthUnit(row);
+    const qty = Number(display.qty);
+    const low = Number(row.subtotal?.low);
+    const high = Number(row.subtotal?.high);
+    const amount = Math.round(high);
+    const price = amount / qty;
+    // Keep exact whole-number quantities and rates; otherwise quote the line as one lot.
+    if (enabled || !Number.isInteger(qty) || qty <= 0 || !Number.isFinite(amount)
+      || low !== high || !Number.isInteger(price)) {
+      return { ...row, qty: 1, unit: "式", unitPrice: subtotalText };
+    }
+    return { ...display, qty, unitPrice: `${price.toLocaleString("zh-TW")}元` };
+  };
+
+  const roundMoneyPair = (range, factor = 1) => ({
+    low: Math.round(range.low * factor), high: Math.round(range.high * factor)
+  });
 
   const toSelectedLengthUnit = row => {
     if (row.outputLengthMode !== "cm") return {...row};
@@ -185,6 +200,7 @@
 
   return {
     selectedLengthQuantity,
+    roundMoneyPair,
     toSelectedLengthUnit,
     quarterFootQuantity,
     linkedPaintQuantity,
@@ -196,7 +212,8 @@
       const ordinal = number < 10 ? digits[number] : number < 100
         ? `${number < 20 ? "" : digits[Math.floor(number / 10)]}十${number % 10 ? digits[number % 10] : ""}`
         : String(number);
-      return `第${ordinal}期款項：${stage.name.trim()}${stage.percent !== "" ? `，收取總金額的 ${Number(stage.percent)}%` : ""}。`;
+      const percent = Number(stage.percent);
+      return `第${ordinal}期款項：${stage.name.trim()}${stage.percent !== "" && Number.isInteger(percent) ? `，收取總金額的 ${percent}%` : ""}。`;
     }),
     buildEstimateTitles,
     buildEstimateBasicInfo,

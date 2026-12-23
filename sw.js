@@ -1,17 +1,17 @@
-const CACHE_NAME = "kaiwo-estimate-v80";
+const CACHE_NAME = "kaiwo-estimate-v81";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/styles.css?v=7-layout",
-  "/contract-preview.jsx?v=5-balances",
-  "/app.jsx?v=80-cleaning",
+  "/contract-preview.jsx?v=6-whole-quote",
+  "/app.jsx?v=81-whole-quote",
   "/note-utils.js?v=15",
   "/editable-text-utils.js?v=2",
   "/unit-utils.js?v=5",
   "/item-enabled-utils.js?v=3",
   "/flooring-rows-utils.js?v=1",
   "/area-utils.js?v=2",
-  "/estimate-display-utils.js?v=26",
+  "/estimate-display-utils.js?v=27",
   "/pdf-export-utils.js?v=9-totals",
   "/manifest.webmanifest",
   "/icons/app-icon.svg",

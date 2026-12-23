@@ -38,6 +38,11 @@ function contractPreviewDate(now = new Date()) {
   }).format(now);
 }
 
+function wholePaymentShare(amount, total, last) {
+  const percent = amount * 100 / total;
+  return Number.isInteger(percent) ? `${percent}%` : last ? "依餘額" : "依金額";
+}
+
 function buildContractDocument({total, totalLabel = "工程總價", stages = [], overrides = {}, includeSigning = false,
   includeRepresentative = false, customerName = "", customerPhone = "", contractorPhone = "", now = new Date()}) {
   const named = stages.filter(stage => stage.name.trim());
@@ -52,7 +57,7 @@ function buildContractDocument({total, totalLabel = "工程總價", stages = [],
       const last = i === active.length - 1;
       const amount = last ? balance : earlier[i];
       return [`第 ${i+1} 期`, paymentStageName(stage, last), valid && amount !== null && total > 0
-        ? (amount / total).toLocaleString("zh-TW", {style:"percent", maximumFractionDigits:2}) : "—",
+        ? wholePaymentShare(amount, total, last) : "—",
         Number.isSafeInteger(amount) && amount >= 0 ? contractMoney(amount) : "—"];
     }),
     signing: includeSigning ? {
@@ -161,7 +166,7 @@ function ContractPreview({mode, onClose, basicInfo, customerName, customerPhone,
             const amount = last ? balance : earlier[i];
             return <tr key={stage.id} className={last ? "bg-stone-100 font-bold" : "border-b border-stone-200"}>
             <td className="p-2">第 {i+1} 期</td><td className="p-2">{internal ? stage.name + (last ? "（自動尾款）" : "") : paymentStageName(stage, last)}</td>
-            <td className="p-2">{valid && amount !== null && total > 0 ? (amount / total).toLocaleString("zh-TW", {style: "percent", maximumFractionDigits: 2}) : "—"}</td>
+            <td className="p-2">{valid && amount !== null && total > 0 ? wholePaymentShare(amount, total, last) : "—"}</td>
             <td className="w-36 p-2">{!internal ? (Number.isSafeInteger(amount) && amount >= 0 ? money(amount) : "—") : last ? <output aria-label="自動尾款">{amount === null ? "—" : money(amount)}</output> : <input aria-label={`第 ${i+1} 期金額`} className={input} type="number" min="0" step="1" value={overrides[stage.id] ?? amount ?? ""} onChange={e=>{
               const value = e.target.value;
               setOverrides(previous => ({...previous, [stage.id]: value || undefined}));

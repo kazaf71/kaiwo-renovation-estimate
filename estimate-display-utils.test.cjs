@@ -141,6 +141,29 @@ test("normal mode preserves quantity, unit and unit price", () => {
   assert.notEqual(result, sourceRow);
 });
 
+test("quotation uses whole numbers without changing fractional measurement data", () => {
+  const row = {qty:1, unit:"尺", outputLengthMode:"cm", unitPriceValue:660,
+    subtotal:{low:660, high:660}};
+  const result = toComparisonSafeRow(row, false, "NT$ 660元");
+  assert.equal(result.qty, 1);
+  assert.equal(result.unit, "式");
+  assert.equal(result.unitPrice, "NT$ 660元");
+  assert.equal(row.qty, 1);
+  const fractional = toComparisonSafeRow({qty:2.5, unit:"坪", subtotal:{low:9350, high:9350}}, false, "NT$ 9,350元");
+  assert.equal(fractional.qty, 1);
+  assert.equal(fractional.unit, "式");
+  const rate = toComparisonSafeRow({qty:3, unit:"尺", subtotal:{low:100, high:100}}, false, "NT$ 100元");
+  assert.equal(rate.unit, "式");
+  const whole = toComparisonSafeRow({qty:"2.00", unit:"組", subtotal:{low:1000, high:1000}}, false, "NT$ 1,000元");
+  assert.equal(whole.qty, 2);
+  assert.equal(whole.unitPrice, "500元");
+});
+
+test("money is rounded per line after markup", () => {
+  const {roundMoneyPair} = require('./estimate-display-utils.js');
+  assert.deepEqual(roundMoneyPair({low:101, high:101}, 1.05), {low:106, high:106});
+});
+
 test("comparison-safe mode displays each line as one lot at its total", () => {
   const result = toComparisonSafeRow(sourceRow, true, "NT$ 2,000元");
   assert.equal(result.qty, 1);

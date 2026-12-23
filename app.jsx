@@ -16,6 +16,7 @@ const {
   cabinetBillableQuantity,
   quarterFootQuantity,
   selectedLengthQuantity,
+  roundMoneyPair,
   toSelectedLengthUnit,
   linkedPaintQuantity,
   formatCabinetQuantity,
@@ -529,12 +530,12 @@ function App() {
   const setTradeMarkupValue = (trade, value) => { setTradeMarkup(current => ({...current, [trade]: value})); setShowResult(false); };
   const applyTradeMarkup = (rows, trade) => {
     const factor = 1 + Math.max(0, Number(tradeMarkup[trade]) || 0) / 100;
-    return rows.map(row => factor === 1 ? row : ({...row,
+    return rows.map(row => factor === 1 ? {...row, subtotal:roundMoneyPair(row.subtotal)} : ({...row,
       baseActualUnitPrice: row.actualUnitPrice,
       basePrice: row.price,
       actualUnitPrice: row.actualUnitPrice === undefined || row.actualUnitPrice === "" ? row.actualUnitPrice : String(Number(row.actualUnitPrice) * factor),
       price: row.price === undefined || row.price === "" ? row.price : Number(row.price) * factor,
-      subtotal: pair(row.subtotal.low * factor, row.subtotal.high * factor)
+      subtotal: roundMoneyPair(row.subtotal, factor)
     }));
   };
   const rawTradeSubtotal = rows => rows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
@@ -731,9 +732,10 @@ function App() {
   const plumbingTotal = plumbingExtraTotal;
   const paintingTotal = paintingExtraTotal;
   const grandTotal = [demolitionTotal, cleaningTotal, cabinetTotal, woodTotal, flooringTotal, masonryTotal, protectionTotal, cleanupTotal, plumbingTotal, paintingTotal, airConditioningTotal, customTotal].reduce(addPair, pair());
-  const invoiceTotal = invoiceNeeded ? pair(grandTotal.low * 0.05, grandTotal.high * 0.05) : pair();
+  const invoiceTotal = invoiceNeeded ? roundMoneyPair(grandTotal, 0.05) : pair();
   const managementRate = Number(managementPercent || 0) / 100;
-  const managementTotal = managementRate > 0 ? pair(grandTotal.low * managementRate, grandTotal.high * managementRate) : pair();
+  const managementTotal = managementRate > 0 ? roundMoneyPair(grandTotal, managementRate) : pair();
+  const managementLabel = Number.isInteger(Number(managementPercent)) ? `監管費（${Number(managementPercent)}%）` : "監管費";
   const finalTotal = [grandTotal, invoiceTotal, managementTotal].reduce(addPair, pair());
   const customerContract = (now = new Date()) => buildContractDocument({
     total: previewNumber(contractTotalOverride) ?? Math.round(finalTotal.high), totalLabel: finalTotalLabel,
@@ -1037,8 +1039,8 @@ function App() {
   ].filter(Boolean);
   const estimateNoteText = estimateNoteLines.join("\n");
   const summaryItemLine = (row) => {
-    const display = toSelectedLengthUnit({...row, outputLengthMode:row.lengthMode, unitPriceValue:row.actualUnitPrice, unitPrice:actualUnitPriceText(row.actualUnitPrice)});
-    return comparisonSafeMode
+    const display = toComparisonSafeRow({...row, outputLengthMode:row.lengthMode, unitPriceValue:row.actualUnitPrice, unitPrice:actualUnitPriceText(row.actualUnitPrice)}, comparisonSafeMode, `NT$ ${moneyRange(row.subtotal)}`);
+    return display.unit === "式" && display.qty === 1 && display.unitPrice === `NT$ ${moneyRange(row.subtotal)}`
       ? `  - ${row.area}｜${row.customText} × 1式：NT$ ${moneyRange(row.subtotal)}`
       : `  - ${row.area}｜${row.customText} × ${display.qty}${display.unit} × ${display.unitPrice}：NT$ ${moneyRange(row.subtotal)}`;
   };
@@ -1075,7 +1077,7 @@ function App() {
       ...customTotals.filter((trade) => hasAmount(trade.subtotal)).map((trade) => `${trade.name || "自訂工程"}：NT$ ${moneyRange(trade.subtotal)}`),
       ...(estimateNoteText ? [`項目備註：`, estimateNoteText, ``] : []),
       `稅前工程總額：NT$ ${moneyRange(grandTotal)}`,
-      ...(managementRate > 0 ? [`監管費（${managementPercent}%）：NT$ ${moneyRange(managementTotal)}`] : []),
+      ...(managementRate > 0 ? [`${managementLabel}：NT$ ${moneyRange(managementTotal)}`] : []),
       ...(invoiceNeeded ? [`發票稅金（5%）：NT$ ${moneyRange(invoiceTotal)}`] : []),
       `${finalTotalLabel}：NT$ ${moneyRange(finalTotal)}`,
       `估價條款與說明`,
@@ -1248,7 +1250,7 @@ function App() {
   const estimateTradeGroups = groupEstimateRowsByTradeAndArea(estimateRows, estimateTradeOrder, estimateAreaOrder, orderReferenceRows);
   const totalRows = [
     ["稅前工程總額", grandTotal],
-    ...(managementRate > 0 ? [[`監管費（${managementPercent}%）`, managementTotal]] : []),
+    ...(managementRate > 0 ? [[managementLabel, managementTotal]] : []),
     ...(invoiceNeeded ? [["發票稅金（5%）", invoiceTotal]] : [])
   ];
 
@@ -2498,7 +2500,7 @@ function App() {
                 </div>
                 {managementRate > 0 && (
                   <div className="flex items-center justify-between gap-3 py-1.5 font-bold">
-                    <span>監管費（{managementPercent}%）</span><span>NT$ {moneyRange(managementTotal)}</span>
+                    <span>{managementLabel}</span><span>NT$ {moneyRange(managementTotal)}</span>
                   </div>
                 )}
                 {invoiceNeeded && (
