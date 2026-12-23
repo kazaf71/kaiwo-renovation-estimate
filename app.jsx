@@ -290,7 +290,7 @@ function ItemEnabledToggle({ enabled, onChange }) {
 }
 
 const WorkspaceContext = React.createContext("基本資料");
-const workSections = ["基本資料", "需要估價的區域", "保護工程", "木作工程估價", "櫃體工程估價", "水電工程估價", "油漆工程估價", "地板工程", "土水工程估價", "空調工程估價", "拆除工程", "清運廢棄物工程", "自訂工程", "付款方式"];
+const workSections = ["基本資料", "需要估價的區域", "保護工程", "木作工程估價", "櫃體工程估價", "水電工程估價", "油漆工程估價", "地板工程", "土水工程估價", "空調工程估價", "拆除工程", "清運廢棄物工程", "清潔工程", "自訂工程", "付款方式"];
 
 const inquiryHeaders = ["編號", "施工區域", "項目", "數量", "單位", "單價", "廠商備註"];
 const inquiryCompanyName = "楷沃室內裝修有限公司";
@@ -564,7 +564,7 @@ function App() {
     if (area === "全室") setSelectedAreas((areas) => areas.includes(area) ? areas : [area, ...areas]);
   };
   React.useEffect(() => {
-    const supportedTrades = ["拆除工程", "櫃體工程估價", "木作工程估價", "地板工程", "土水工程估價", "保護工程", "清運廢棄物工程", "水電工程估價", "油漆工程估價", "空調工程估價", "自訂工程"];
+    const supportedTrades = ["拆除工程", "櫃體工程估價", "木作工程估價", "地板工程", "土水工程估價", "保護工程", "清運廢棄物工程", "清潔工程", "水電工程估價", "油漆工程估價", "空調工程估價", "自訂工程"];
     if (!supportedTrades.includes(activeSection)) return;
     const syncAreaToViewport = () => {
       const anchor = Math.max(120, window.innerHeight * 0.45);
@@ -617,6 +617,7 @@ function App() {
   const [airConditioningRows, setAirConditioningRows] = useDraftState("airConditioningRows", []);
   const [masonryRows, setMasonryRows] = useDraftState("masonryRows", []);
   const [demolitionRows, setDemolitionRows] = useDraftState("demolitionRows", []);
+  const [cleaningRows, setCleaningRows] = useDraftState("cleaningRows", []);
 
   const cabinetTypeMap = React.useMemo(() => Object.fromEntries(
     [...pricing.cabinetTypes, ...(pricing.legacyCabinetTypes || [])].map((item) => [item.id, item])
@@ -708,6 +709,9 @@ function App() {
   const demolitionBaseTotals = demolitionRows.map(row => ({...row, subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())}));
   const demolitionTotals = applyTradeMarkup(demolitionBaseTotals, "demolition");
   const demolitionTotal = demolitionTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
+  const cleaningBaseTotals = cleaningRows.map(row => ({...row, subtotal: enabledSubtotal(row, actualPricedPair(row.qty, row.actualUnitPrice), pair())}));
+  const cleaningTotals = applyTradeMarkup(cleaningBaseTotals, "cleaning");
+  const cleaningTotal = cleaningTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const plumbingExtraTotal = plumbingExtraTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const paintingExtraTotal = paintingExtraTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const airConditioningTotal = airConditioningTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
@@ -726,7 +730,7 @@ function App() {
   const cleanupTotal = cleanupTotals.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const plumbingTotal = plumbingExtraTotal;
   const paintingTotal = paintingExtraTotal;
-  const grandTotal = [demolitionTotal, cabinetTotal, woodTotal, flooringTotal, masonryTotal, protectionTotal, cleanupTotal, plumbingTotal, paintingTotal, airConditioningTotal, customTotal].reduce(addPair, pair());
+  const grandTotal = [demolitionTotal, cleaningTotal, cabinetTotal, woodTotal, flooringTotal, masonryTotal, protectionTotal, cleanupTotal, plumbingTotal, paintingTotal, airConditioningTotal, customTotal].reduce(addPair, pair());
   const invoiceTotal = invoiceNeeded ? pair(grandTotal.low * 0.05, grandTotal.high * 0.05) : pair();
   const managementRate = Number(managementPercent || 0) / 100;
   const managementTotal = managementRate > 0 ? pair(grandTotal.low * managementRate, grandTotal.high * managementRate) : pair();
@@ -821,6 +825,18 @@ function App() {
     ensureWholeArea(area);
     const id = crypto.randomUUID();
     setDemolitionRows(rows => [...rows, {id, enabled:true, area, customText:"", qty:1, unit:"式", actualUnitPrice:"", note:""}]);
+    focusNewItem(id);
+    setShowResult(false);
+  };
+
+  const updateCleaning = (id, patch) => {
+    setCleaningRows(rows => rows.map(row => row.id === id ? {...row, ...patch} : row));
+    setShowResult(false);
+  };
+  const addCleaning = (area = selectedAreas[0] || "全室") => {
+    ensureWholeArea(area);
+    const id = crypto.randomUUID();
+    setCleaningRows(rows => [...rows, {id, enabled:true, area, customText:"", qty:1, unit:"式", actualUnitPrice:"", note:""}]);
     focusNewItem(id);
     setShowResult(false);
   };
@@ -967,6 +983,7 @@ function App() {
   };
 
   const quickAddTrades = [
+    ["清潔工程", "清潔工程"],
     ["拆除工程", "拆除工程"],
     ["櫃體工程估價", "櫃體工程"], ["木作工程估價", "木作工程"], ["地板工程", "地板工程"],
     ["土水工程估價", "土水工程"], ["保護工程", "保護工程"], ["清運廢棄物工程", "廢棄物清運"],
@@ -977,6 +994,7 @@ function App() {
     const area = quickAddArea === "全室" || selectedAreas.includes(quickAddArea) ? quickAddArea : selectedAreas[0] || "全室";
     setShowResult(false);
     switch (activeSection) {
+      case "清潔工程": return addCleaning(area);
       case "拆除工程": return addDemolition(area);
       case "櫃體工程估價": return addCabinet(area);
       case "木作工程估價": return addWood(area);
@@ -1051,6 +1069,8 @@ function App() {
       ...sortEstimateRowsByArea(airConditioningTotals, ["客廳", ...allAreas]).filter((row) => hasAmount(row.subtotal)).map(summaryItemLine),
       ...(hasAmount(demolitionTotal) ? [`拆除工程：NT$ ${moneyRange(demolitionTotal)}`] : []),
       ...sortEstimateRowsByArea(demolitionTotals, ["客廳", ...allAreas]).filter(row => hasAmount(row.subtotal)).map(summaryItemLine),
+      ...(hasAmount(cleaningTotal) ? [`清潔工程：NT$ ${moneyRange(cleaningTotal)}`] : []),
+      ...sortEstimateRowsByArea(cleaningTotals, ["客廳", ...allAreas]).filter(row => hasAmount(row.subtotal)).map(summaryItemLine),
       ``,
       ...customTotals.filter((trade) => hasAmount(trade.subtotal)).map((trade) => `${trade.name || "自訂工程"}：NT$ ${moneyRange(trade.subtotal)}`),
       ...(estimateNoteText ? [`項目備註：`, estimateNoteText, ``] : []),
@@ -1070,7 +1090,7 @@ function App() {
       `日期：${contract.date}`
     ];
     return lines.join("\n");
-  }, [completionDate, paymentStages, contractTotalOverride, contractOverrides, includeSigning, includeRepresentative, customerName, customerPhone, summaryTitle, basicInfo, customTrades, selectedAreas, demolitionTotal, demolitionTotals, cabinetTotal, woodTotal, flooringTotal, flooringTotals, masonryTotal, masonryTotals, protectionTotal, protectionRows, cleanupTotal, cleanupTotals, plumbingExtraTotal, plumbingTotal, plumbingExtraTotals, paintingExtraTotal, paintingTotal, paintingExtraTotals, airConditioningTotal, airConditioningTotals, estimateNoteText, comparisonSafeMode, grandTotal, managementRate, managementPercent, managementTotal, invoiceNeeded, invoiceTotal, finalTotal]);
+  }, [completionDate, paymentStages, contractTotalOverride, contractOverrides, includeSigning, includeRepresentative, customerName, customerPhone, summaryTitle, basicInfo, customTrades, selectedAreas, demolitionTotal, demolitionTotals, cleaningTotal, cleaningTotals, cabinetTotal, woodTotal, flooringTotal, flooringTotals, masonryTotal, masonryTotals, protectionTotal, protectionRows, cleanupTotal, cleanupTotals, plumbingExtraTotal, plumbingTotal, plumbingExtraTotals, paintingExtraTotal, paintingTotal, paintingExtraTotals, airConditioningTotal, airConditioningTotals, estimateNoteText, comparisonSafeMode, grandTotal, managementRate, managementPercent, managementTotal, invoiceNeeded, invoiceTotal, finalTotal]);
 
   const rawEstimateRows = [
     ...customTotals.flatMap((trade) => trade.rows.map((row) => ({enabled: row.enabled, trade: trade.name.trim() || "自訂工程", area: row.area || "全室", name: row.name.trim() || "未命名項目", note: row.note || "", qty: row.qty, unit: row.unit, unitPriceValue: row.price, unitPrice: actualUnitPriceText(row.price), subtotal: row.subtotal}))),
@@ -1110,6 +1130,11 @@ function App() {
       unit: row.unit,
       unitPrice: actualUnitPriceText(row.actualUnitPrice),
       subtotal: row.subtotal
+    })),
+    ...cleaningTotals.filter(row => isPricedItem(row.qty, row.actualUnitPrice)).map(row => ({
+      enabled:row.enabled, trade:"清潔工程", area:row.area, name:row.customText,
+      note:row.note || "", qty:row.qty, unit:row.unit,
+      unitPrice:actualUnitPriceText(row.actualUnitPrice), subtotal:row.subtotal
     })),
     ...demolitionTotals.filter(row => isPricedItem(row.qty, row.actualUnitPrice)).map(row => ({
       enabled:row.enabled, trade:"拆除工程", area:row.area, name:row.customText,
@@ -1212,9 +1237,9 @@ function App() {
   };
 
   const estimateAreaOrder = ["客廳", "全室", ...allAreas.filter((area) => area !== "客廳")];
-  const estimateTradeOrder = ["保護工程", "木作工程", "櫃體工程", "水電工程", "油漆工程", "地板工程", "土水工程", "空調工程", "拆除工程", "清運廢棄物工程"];
+  const estimateTradeOrder = ["保護工程", "木作工程", "櫃體工程", "水電工程", "油漆工程", "地板工程", "土水工程", "空調工程", "拆除工程", "清潔工程", "清運廢棄物工程"];
   const orderReferenceRows = [
-    ...[["拆除工程", demolitionTotals], ["櫃體工程", cabinetTotals], ["木作工程", woodTotals], ["地板工程", flooringTotals],
+    ...[["拆除工程", demolitionTotals], ["清潔工程", cleaningTotals], ["櫃體工程", cabinetTotals], ["木作工程", woodTotals], ["地板工程", flooringTotals],
       ["土水工程", masonryTotals], ["保護工程", protectionTotals], ["清運廢棄物工程", cleanupTotals],
       ["水電工程", plumbingExtraTotals], ["油漆工程", paintingExtraTotals], ["空調工程", airConditioningTotals]]
       .flatMap(([trade, rows]) => inquiryItems(rows, row => row.customText).map(row => ({...row, trade}))),
@@ -1728,6 +1753,31 @@ function App() {
                   <input type="checkbox" checked={selectedAreas.includes(area)} onChange={() => toggleArea(area)} />
                   <span className="font-bold">{area}</span>
                 </label>
+              ))}
+            </div>
+          </Card>
+
+          <Card title="清潔工程" defaultOpen={false} markupPercent={tradeMarkup.cleaning ?? ""} onMarkupChange={value => setTradeMarkupValue("cleaning", value)} originalSubtotal={rawTradeSubtotal(cleaningBaseTotals)} markedSubtotal={cleaningTotal} onInquiry={format => exportInquiry(format, "清潔工程", cleaningTotals)}>
+            <div className="grid gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-lg font-black text-coffee">清潔項目</h3>
+                <button type="button" className="custom-add" onClick={() => addCleaning()}>＋ 新增清潔項目</button>
+              </div>
+              {cleaningTotals.length === 0 && <p className="text-sm text-stone-600">尚未新增清潔項目。</p>}
+              {cleaningTotals.map(row => (
+                <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
+                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={enabled => updateCleaning(row.id, {enabled})} />
+                  <div className="entry-fields grid gap-3 md:grid-cols-[130px_1fr_100px_100px_140px_auto] md:items-end">
+                    <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={area => updateCleaning(row.id, {area})} />
+                    <Field label="項目文字"><input className={fullTextInputClass} value={row.customText} onChange={e => updateCleaning(row.id, {customText:e.target.value})} /></Field>
+                    <Field label="數量"><input className={numberInputClass} type="number" min="0" value={row.qty} onChange={e => updateCleaning(row.id, {qty:editableNumber(e.target.value)})} /></Field>
+                    <UnitSelect value={row.unit} onChange={unit => updateCleaning(row.id, {unit})} />
+                    <Field label="實際單價"><MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateCleaning(row.id, {actualUnitPrice:value})} /></Field>
+                    <button type="button" className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" onClick={() => { setCleaningRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }}>刪除</button>
+                  </div>
+                  <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">小計：<b>NT$ {moneyRange(row.subtotal)}</b></div>
+                  <NoteField value={row.note} onChange={note => updateCleaning(row.id, {note})} />
+                </div>
               ))}
             </div>
           </Card>
@@ -2293,6 +2343,7 @@ function App() {
             </div>
             <div className="mt-4 grid gap-2 text-sm text-stone-700">
               {hasAmount(demolitionTotal) && <SummaryLine label="拆除工程" range={demolitionTotal} />}
+              {hasAmount(cleaningTotal) && <SummaryLine label="清潔工程" range={cleaningTotal} />}
               {hasAmount(protectionTotal) && <SummaryLine label="保護工程" range={protectionTotal} />}
               {hasAmount(woodTotal) && <SummaryLine label="木作工程" range={woodTotal} />}
               {hasAmount(cabinetTotal) && <SummaryLine label="櫃體工程" range={cabinetTotal} />}

@@ -7,7 +7,7 @@ const styles = fs.readFileSync("./styles.css", "utf8");
 
 test("every work item editor has a shared display and pricing toggle", () => {
   assert.match(app, /function ItemEnabledToggle\(/);
-  assert.equal((app.match(/<ItemEnabledToggle /g) || []).length, 11);
+  assert.equal((app.match(/<ItemEnabledToggle /g) || []).length, 12);
   assert.match(app, /顯示／計價/);
 });
 
