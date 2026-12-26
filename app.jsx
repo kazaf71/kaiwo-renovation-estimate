@@ -17,6 +17,7 @@ const {
   quarterFootQuantity,
   selectedLengthQuantity,
   roundMoneyPair,
+  applyRoundedMarkup,
   toSelectedLengthUnit,
   linkedPaintQuantity,
   formatCabinetQuantity,
@@ -484,7 +485,7 @@ function Card({ title, children, defaultOpen = true, onInquiry, markupPercent, o
       </summary>
       <div className="border-t border-coffee/10 p-4">
         {onMarkupChange && <div className="no-print mb-4 flex flex-wrap items-end justify-between gap-3 rounded-md border border-coffee/15 bg-white px-4 py-3">
-          <div><strong className="text-sm">本工種加價</strong><div className="mt-1 text-xs text-stone-500">只影響本工種項目，不更動原始數量</div></div>
+          <div><strong className="text-sm">本工種加價</strong><div className="mt-1 text-xs text-stone-500">加價後單價以 30 元為級距取整</div></div>
           <label className="flex items-center gap-2 text-sm font-bold">加價比例
             <input className="w-24 rounded border border-stone-400 bg-white px-3 py-2" aria-label={`${title}加價比例`} type="number" min="0" step="0.1" value={markupPercent} onChange={event => onMarkupChange(event.target.value)} />%
           </label>
@@ -530,13 +531,7 @@ function App() {
   const setTradeMarkupValue = (trade, value) => { setTradeMarkup(current => ({...current, [trade]: value})); setShowResult(false); };
   const applyTradeMarkup = (rows, trade) => {
     const factor = 1 + Math.max(0, Number(tradeMarkup[trade]) || 0) / 100;
-    return rows.map(row => factor === 1 ? {...row, subtotal:roundMoneyPair(row.subtotal)} : ({...row,
-      baseActualUnitPrice: row.actualUnitPrice,
-      basePrice: row.price,
-      actualUnitPrice: row.actualUnitPrice === undefined || row.actualUnitPrice === "" ? row.actualUnitPrice : String(Number(row.actualUnitPrice) * factor),
-      price: row.price === undefined || row.price === "" ? row.price : Number(row.price) * factor,
-      subtotal: roundMoneyPair(row.subtotal, factor)
-    }));
+    return rows.map(row => applyRoundedMarkup(row, factor));
   };
   const rawTradeSubtotal = rows => rows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const updateCustomTrade = (id, patch) => {
@@ -2273,7 +2268,7 @@ function App() {
             {!customTrades.length && <p className="custom-empty">尚無自訂工程</p>}
             {customTotals.map((trade) => <section className="custom-trade" key={trade.id}>
               <div className="no-print mb-4 flex flex-wrap items-end justify-between gap-3 rounded-md border border-coffee/15 bg-white px-4 py-3">
-                <div><strong className="text-sm">本工種加價</strong><div className="mt-1 text-xs text-stone-500">只影響本工種項目，不更動原始數量</div></div>
+                <div><strong className="text-sm">本工種加價</strong><div className="mt-1 text-xs text-stone-500">加價後單價以 30 元為級距取整</div></div>
                 <label className="flex items-center gap-2 text-sm font-bold">加價比例
                   <input className="w-24 rounded border border-stone-400 bg-white px-3 py-2" aria-label={`${trade.name || "自訂工程"}加價比例`} type="number" min="0" step="0.1" value={tradeMarkup[`custom-${trade.id}`] ?? ""} onChange={event => setTradeMarkupValue(`custom-${trade.id}`, event.target.value)} />%
                 </label>

@@ -22,6 +22,21 @@
     low: Math.round(range.low * factor), high: Math.round(range.high * factor)
   });
 
+  const roundQuoteUnitPrice = value => Math.round(value / 30) * 30;
+
+  const applyRoundedMarkup = (row, factor) => {
+    const key = row.actualUnitPrice !== undefined ? "actualUnitPrice" : "price";
+    const original = row[key];
+    if (original === "" || original == null || !Number.isFinite(Number(original))) {
+      return {...row, subtotal:roundMoneyPair(row.subtotal)};
+    }
+    const base = Number(original);
+    const rounded = roundQuoteUnitPrice(Math.max(0, base * factor));
+    const subtotal = base > 0 ? roundMoneyPair(row.subtotal, rounded / base) : {low:0, high:0};
+    return {...row, [key === "price" ? "basePrice" : "baseActualUnitPrice"]:original,
+      [key]:key === "price" ? rounded : String(rounded), subtotal};
+  };
+
   const toSelectedLengthUnit = row => {
     if (row.outputLengthMode !== "cm") return {...row};
     const qty = Number((Number(row.qty || 0) * 30.3).toFixed(1));
@@ -201,6 +216,8 @@
   return {
     selectedLengthQuantity,
     roundMoneyPair,
+    roundQuoteUnitPrice,
+    applyRoundedMarkup,
     toSelectedLengthUnit,
     quarterFootQuantity,
     linkedPaintQuantity,

@@ -15,9 +15,25 @@ test("each built-in trade places an independent markup control on its trade pane
 });
 
 test("markup scales both line prices and subtotals and is included in estimate exports", () => {
-  assert.match(app, /actualUnitPrice: row\.actualUnitPrice === undefined \|\| row\.actualUnitPrice === ""[\s\S]*?Number\(row\.actualUnitPrice\) \* factor/);
-  assert.match(app, /subtotal: roundMoneyPair\(row\.subtotal, factor\)/);
+  assert.match(app, /rows\.map\(row => applyRoundedMarkup\(row, factor\)\)/);
   assert.match(app, /const rawEstimateRows = \[[\s\S]*?cabinetTotals[\s\S]*?woodTotals[\s\S]*?paintingExtraTotals/);
+});
+
+test("quote prices round to the nearest 30 after markup and totals use the rounded rate", () => {
+  const {roundQuoteUnitPrice, applyRoundedMarkup} = require("./estimate-display-utils.js");
+  for (const [input, expected] of [[313,300],[361,360],[358,360],[419,420],[3857,3870],[14,0],[15,30],[30,30],[45,60]]) {
+    assert.equal(roundQuoteUnitPrice(input), expected);
+  }
+  const row = {actualUnitPrice:"285", subtotal:{low:570, high:570}};
+  const result = applyRoundedMarkup(row, 1.1);
+  assert.equal(result.actualUnitPrice, "300");
+  assert.deepEqual(result.subtotal, {low:600, high:600});
+  assert.equal(result.baseActualUnitPrice, "285");
+  assert.equal(row.actualUnitPrice, "285");
+  const custom = applyRoundedMarkup({price:361, subtotal:{low:1083, high:1083}}, 1);
+  assert.equal(custom.price, 360);
+  assert.deepEqual(custom.subtotal, {low:1080, high:1080});
+  assert.deepEqual(applyRoundedMarkup({...row, subtotal:{low:0, high:0}}, 1).subtotal, {low:0, high:0});
 });
 
 test("trade price editors show the editable original rate beside the marked rate", () => {
