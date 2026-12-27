@@ -1952,13 +1952,13 @@ function App() {
                             </div>
                           </div>
                           <div className="wood-item-tools">
-                          <b className="inline-subtotal">小計：NT$ {moneyRange(row.subtotal)}</b>
                           <button type="button" className="custom-add" disabled={paintingExtras.some((item) => item.sourceWoodId === row.id)} onClick={() => {
                             if (!paintingExtras.some((item) => item.sourceWoodId === row.id)) {
                               setPaintingExtras((items) => [...items, {id:crypto.randomUUID(),sourceWoodId:row.id,followWoodQuantity:true,enabled:true,pricingMode:"direct",area:row.area,itemId:pricing.paintingExtraItems[0].id,customText:`${row.customText || row.item.name}油漆`,qty:row.qty,unit:row.unit,actualUnitPrice:"",note:row.note || ""}]);
                             }
                             setShowResult(false);
                           }}>{paintingExtras.some((item) => item.sourceWoodId === row.id) ? "已加入油漆" : "＋ 加入油漆"}</button>
+                          <b className="inline-subtotal">小計：NT$ {moneyRange(row.subtotal)}</b>
                           <LengthBilling row={row} compact onChange={patch => updateWood(row.id, patch)} />
                           </div>
                         </div>
