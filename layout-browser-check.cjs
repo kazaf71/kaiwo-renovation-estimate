@@ -41,6 +41,15 @@ async function main() {
     await send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/`});
     for (let i=0; i<200 && !await evaluate(`!!document.querySelector('.trade-nav button')`); i++) await delay(200);
     assert.ok(await evaluate(`!!document.querySelector('.trade-nav button')`),'app did not load');
+    await evaluate(`Array.from(document.querySelectorAll('.trade-nav button')).find(b=>b.textContent.includes('木作工程')).click()`);
+    await delay(150);
+    assert.ok(await evaluate(`!!document.querySelector('.hide-area')`), 'empty wood area has no hide control');
+    await evaluate(`document.querySelector('.hide-area').click()`);
+    await delay(150);
+    assert.ok(await evaluate(`!!document.querySelector('.restore-areas') && JSON.parse(localStorage.getItem('kaiwo-estimate-trial-v1')).selectedAreas.length === 2`), 'hiding changed selected areas or restore is missing');
+    await evaluate(`document.querySelector('.restore-areas').click()`);
+    await delay(150);
+    assert.ok(await evaluate(`!document.querySelector('.restore-areas') && !!document.querySelector('.hide-area')`), 'restore did not show empty areas');
     for (const width of [390, 1024, 1440, 1920]) {
       await send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
       for (const title of ['櫃體工程','木作工程','地板工程','土水工程','保護工程','清運廢棄物工程','水電工程','油漆工程','空調工程','自訂工程']) {

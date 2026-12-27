@@ -17,6 +17,11 @@
     return [...areas.filter(area => populated.has(area)), ...areas.filter(area => !populated.has(area))];
   }
 
+  function visibleTradeAreas(areas, rows, hidden = []) {
+    const populated = new Set(rows.map(row => row.area));
+    return populatedAreasFirst(areas, rows).filter(area => populated.has(area) || !hidden.includes(area));
+  }
+
   function migrateProtectionRows(draft = {}, makeId = () => "protection-row") {
     if (Array.isArray(draft.protectionRows)) return draft.protectionRows;
     return [{
@@ -38,5 +43,5 @@
     return rows.filter((row) => row.id !== id);
   }
 
-  return { areaChoices, moveItemToArea, populatedAreasFirst, migrateProtectionRows, updateProtectionRow, removeProtectionRow };
+  return { areaChoices, moveItemToArea, populatedAreasFirst, visibleTradeAreas, migrateProtectionRows, updateProtectionRow, removeProtectionRow };
 });

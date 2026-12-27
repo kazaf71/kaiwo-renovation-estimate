@@ -81,3 +81,12 @@ test("populated areas precede empty areas without changing selection order", () 
   assert.deepEqual(areas, ["客廳", "主臥室", "書房", "廚房"]);
   assert.deepEqual(populatedAreasFirst(areas, []), areas);
 });
+
+test("hiding empty trade areas never hides entered or paused items", () => {
+  const {visibleTradeAreas} = require("./area-utils.js");
+  const areas = ["客廳", "主臥室", "書房"];
+  const rows = [{area:"主臥室", enabled:false}];
+  assert.deepEqual(visibleTradeAreas(areas, rows, ["主臥室", "書房"]), ["主臥室", "客廳"]);
+  assert.deepEqual(visibleTradeAreas(areas, rows, []), ["主臥室", "客廳", "書房"]);
+  assert.deepEqual(areas, ["客廳", "主臥室", "書房"]);
+});

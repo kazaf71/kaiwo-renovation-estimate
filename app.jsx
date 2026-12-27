@@ -5,7 +5,7 @@ const { editableNumber, editableText, editableUnit } = window.KaiwoEditableText;
 const { unitChoices } = window.KaiwoUnits;
 const { isItemEnabled, enabledRows, enabledSubtotal, mergeImportedDraft } = window.KaiwoItemEnabled;
 const { migrateFloorRows, updateFloorRow, removeFloorRow } = window.KaiwoFlooringRows;
-const { areaChoices, moveItemToArea, populatedAreasFirst, migrateProtectionRows, updateProtectionRow, removeProtectionRow } = window.KaiwoAreas;
+const { areaChoices, moveItemToArea, visibleTradeAreas, migrateProtectionRows, updateProtectionRow, removeProtectionRow } = window.KaiwoAreas;
 const {
   buildEstimateFileName,
   buildPaymentLines,
@@ -565,6 +565,11 @@ function App() {
     [projectName, projectLocation, customerName, customerPhone]);
   const [selectedAreas, setSelectedAreas] = useDraftState("selectedAreas", ["全室"]);
   const [customAreas, setCustomAreas] = useDraftState("customAreas", []);
+  const [hiddenTradeAreas, setHiddenTradeAreas] = useDraftState("hiddenTradeAreas", {});
+  const hideTradeArea = (trade, area) => setHiddenTradeAreas(current => ({...current, [trade]: [...new Set([...(current[trade] || []), area])]}));
+  const restoreTradeAreas = trade => setHiddenTradeAreas(current => ({...current, [trade]: []}));
+  const tradeAreas = (trade, rows) => visibleTradeAreas(selectedAreas, rows, hiddenTradeAreas[trade] || []);
+  const hiddenAreaCount = (trade, rows) => selectedAreas.length - tradeAreas(trade, rows).length;
   const [newArea, setNewArea] = React.useState("");
   const [areaMessage, setAreaMessage] = React.useState("");
   const allAreas = [...new Set(["全室", ...pricing.areas, ...customAreas])];
@@ -1838,7 +1843,8 @@ function App() {
                 </div>
               )}
 
-              {populatedAreasFirst(selectedAreas, cabinetTotals).map((area) => {
+              {hiddenAreaCount("cabinet", cabinetTotals) > 0 && <button type="button" className="restore-areas" onClick={() => restoreTradeAreas("cabinet")}>顯示已隱藏區域（{hiddenAreaCount("cabinet", cabinetTotals)}）</button>}
+              {tradeAreas("cabinet", cabinetTotals).map((area) => {
                 const areaRows = cabinetTotals.filter((row) => row.area === area);
                 const areaTotal = areaRows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
 
@@ -1850,6 +1856,7 @@ function App() {
                         <p className="text-sm text-stone-500">此區小計：NT$ {moneyRange(areaTotal)}</p>
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        {!areaRows.length && <button type="button" className="hide-area" aria-label={`隱藏櫃體 ${area}`} title="隱藏此空白區域" onClick={() => hideTradeArea("cabinet", area)}>×</button>}
                         <button className="rounded-lg border border-coffee/20 bg-wood/25 px-4 py-2 text-sm font-black text-coffee" type="button" onClick={() => addCabinet(area)}>
                           新增{area}櫃體
                         </button>
@@ -1924,7 +1931,8 @@ function App() {
                 </div>
               )}
 
-              {populatedAreasFirst(selectedAreas, woodTotals).map((area) => {
+              {hiddenAreaCount("wood", woodTotals) > 0 && <button type="button" className="restore-areas" onClick={() => restoreTradeAreas("wood")}>顯示已隱藏區域（{hiddenAreaCount("wood", woodTotals)}）</button>}
+              {tradeAreas("wood", woodTotals).map((area) => {
                 const areaRows = woodTotals.filter((row) => row.area === area);
                 const areaTotal = areaRows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
 
@@ -1936,6 +1944,7 @@ function App() {
                         <span className="text-sm font-bold text-stone-700">此區小計：NT$ {moneyRange(areaTotal)}</span>
                         <button className="rounded-lg border border-coffee/20 bg-wood/25 px-4 py-2 text-sm font-black text-coffee" type="button" onClick={() => addWood(area)}>新增{area}木作項目</button>
                         <button className="rounded-lg border border-coffee/20 bg-white px-4 py-2 text-sm font-black text-coffee" type="button" onClick={() => addDirectWoodItem(area)}>新增單項（直接計價）</button>
+                        {!areaRows.length && <button type="button" className="hide-area" aria-label={`隱藏木作 ${area}`} title="隱藏此空白區域" onClick={() => hideTradeArea("wood", area)}>×</button>}
                       </div>
                     </div>
 
