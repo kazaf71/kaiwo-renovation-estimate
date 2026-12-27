@@ -277,6 +277,12 @@ function NoteField({ value, onChange, disabled = false }) {
   );
 }
 
+function InlineNoteField({value, onChange}) {
+  return <label className="wood-inline-note"><span>備註</span>
+    <textarea rows="1" value={value || ""} placeholder="填寫備註" onChange={event => onChange(event.target.value)} />
+  </label>;
+}
+
 function UnitSelect({ value, onChange, className = numberInputClass }) {
   return (
     <Field label="單位">
@@ -1966,6 +1972,7 @@ function App() {
                             }
                             setShowResult(false);
                           }}>{paintingExtras.some((item) => item.sourceWoodId === row.id) ? "已加入油漆" : "＋ 加入油漆"}</button>
+                          <InlineNoteField value={row.note} onChange={note => updateWood(row.id, {note})} />
                           <b className="inline-subtotal">小計：NT$ {moneyRange(row.subtotal)}</b>
                           <LengthBilling row={row} compact onChange={patch => updateWood(row.id, patch)} />
                           </div>
