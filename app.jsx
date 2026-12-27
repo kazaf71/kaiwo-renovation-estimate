@@ -736,6 +736,18 @@ function App() {
   const invoiceTotal = invoiceNeeded ? roundMoneyPair(grandTotal, 0.05) : pair();
   const managementRate = Number(managementPercent || 0) / 100;
   const managementTotal = managementRate > 0 ? roundMoneyPair(grandTotal, managementRate) : pair();
+  const internalProfit = window.KaiwoProfit.calculateInternalProfit([
+    ...[
+      ["protection", "保護工程", protectionBaseTotals], ["wood", "木作工程", woodBaseTotals],
+      ["cabinet", "櫃體工程", cabinetBaseTotals], ["plumbing", "水電工程", plumbingExtraBaseTotals],
+      ["painting", "油漆工程", paintingExtraBaseTotals], ["flooring", "地板工程", flooringBaseTotals],
+      ["masonry", "土水工程", masonryBaseTotals], ["air", "空調工程", airConditioningBaseTotals],
+      ["demolition", "拆除工程", demolitionBaseTotals], ["cleanup", "清運廢棄物工程", cleanupBaseTotals],
+      ["cleaning", "清潔工程", cleaningBaseTotals]
+    ].map(([key, name, rows]) => ({key, name, subtotal:rawTradeSubtotal(rows), percent:tradeMarkup[key]})),
+    ...customTotals.map(trade => ({key:`custom-${trade.id}`, name:trade.name || "自訂工程",
+      subtotal:trade.baseSubtotal, percent:tradeMarkup[`custom-${trade.id}`]}))
+  ], managementTotal);
   const managementLabel = Number.isInteger(Number(managementPercent)) ? `監管費（${Number(managementPercent)}%）` : "監管費";
   const finalTotal = [grandTotal, invoiceTotal, managementTotal].reduce(addPair, pair());
   const customerContract = (now = new Date()) => buildContractDocument({
@@ -2344,6 +2356,20 @@ function App() {
               <Field label="監管費 %（以稅前工程總額計算）">
                 <input className={numberInputClass} type="number" min="0" value={managementPercent} placeholder="選填" onChange={(e) => { setManagementPercent(e.target.value); setShowResult(false); }} />
               </Field>
+              <section className="internal-profit no-print" aria-label="內部利潤試算">
+                <div className="profit-line"><span>各工種加價合計</span><b>NT$ {money(internalProfit.markup)}</b></div>
+                <div className="profit-line"><span>監管費</span><b>NT$ {money(internalProfit.management)}</b></div>
+                <div className="profit-total"><span>我的預估利潤</span><strong>NT$ {money(internalProfit.total)}</strong></div>
+                <details>
+                  <summary>各工種加價明細</summary>
+                  {internalProfit.rows.length ? <div className="profit-breakdown">
+                    {internalProfit.rows.map(row => <div key={row.key}>
+                      <b>{row.name}</b><span>成本 NT$ {money(row.cost)} × {row.percent}%</span>
+                      <strong>加價 NT$ {money(row.markup)}</strong>
+                    </div>)}
+                  </div> : <p>尚無計價項目</p>}
+                </details>
+              </section>
             </div>
             <div className="mt-4 grid gap-2 text-sm text-stone-700">
               {hasAmount(demolitionTotal) && <SummaryLine label="拆除工程" range={demolitionTotal} />}
