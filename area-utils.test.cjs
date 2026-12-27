@@ -73,3 +73,11 @@ test("every trade area control supports quick choices and custom typing", () => 
   for (const control of areaControls) assert.match(control, /\ballowCustom\b/);
   assert.doesNotMatch(app, /<select aria-label="施工區域" value=\{row\.area\}/);
 });
+test("populated areas precede empty areas without changing selection order", () => {
+  const {populatedAreasFirst} = require("./area-utils.js");
+  const areas = ["客廳", "主臥室", "書房", "廚房"];
+  const rows = [{area:"廚房"}, {area:"客廳", enabled:false}, {area:"未勾選"}];
+  assert.deepEqual(populatedAreasFirst(areas, rows), ["客廳", "廚房", "主臥室", "書房"]);
+  assert.deepEqual(areas, ["客廳", "主臥室", "書房", "廚房"]);
+  assert.deepEqual(populatedAreasFirst(areas, []), areas);
+});

@@ -12,6 +12,11 @@
     return rows.map((row) => row.id === id ? { ...row, area } : row);
   }
 
+  function populatedAreasFirst(areas, rows) {
+    const populated = new Set(rows.map(row => row.area));
+    return [...areas.filter(area => populated.has(area)), ...areas.filter(area => !populated.has(area))];
+  }
+
   function migrateProtectionRows(draft = {}, makeId = () => "protection-row") {
     if (Array.isArray(draft.protectionRows)) return draft.protectionRows;
     return [{
@@ -33,5 +38,5 @@
     return rows.filter((row) => row.id !== id);
   }
 
-  return { areaChoices, moveItemToArea, migrateProtectionRows, updateProtectionRow, removeProtectionRow };
+  return { areaChoices, moveItemToArea, populatedAreasFirst, migrateProtectionRows, updateProtectionRow, removeProtectionRow };
 });

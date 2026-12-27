@@ -5,7 +5,7 @@ const { editableNumber, editableText, editableUnit } = window.KaiwoEditableText;
 const { unitChoices } = window.KaiwoUnits;
 const { isItemEnabled, enabledRows, enabledSubtotal, mergeImportedDraft } = window.KaiwoItemEnabled;
 const { migrateFloorRows, updateFloorRow, removeFloorRow } = window.KaiwoFlooringRows;
-const { areaChoices, moveItemToArea, migrateProtectionRows, updateProtectionRow, removeProtectionRow } = window.KaiwoAreas;
+const { areaChoices, moveItemToArea, populatedAreasFirst, migrateProtectionRows, updateProtectionRow, removeProtectionRow } = window.KaiwoAreas;
 const {
   buildEstimateFileName,
   buildPaymentLines,
@@ -1832,13 +1832,13 @@ function App() {
                 </div>
               )}
 
-              {selectedAreas.map((area) => {
+              {populatedAreasFirst(selectedAreas, cabinetTotals).map((area) => {
                 const areaRows = cabinetTotals.filter((row) => row.area === area);
                 const areaTotal = areaRows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
 
                 return (
                   <section key={area} data-quick-add-area={area} className="rounded-lg border border-coffee/15 bg-white p-4">
-                    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className={`${areaRows.length ? "mb-4" : ""} flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}>
                       <div>
                         <h3 className="text-xl font-black text-coffee">{area}區櫃體工程</h3>
                         <p className="text-sm text-stone-500">此區小計：NT$ {moneyRange(areaTotal)}</p>
@@ -1853,9 +1853,7 @@ function App() {
                       </div>
                     </div>
 
-                    {areaRows.length === 0 ? (
-                      <div className="rounded-lg bg-cream px-4 py-3 text-sm text-stone-600">此區尚未新增櫃體。</div>
-                    ) : (
+                    {areaRows.length > 0 && (
                       <div className="grid gap-3">
                         {areaRows.map((row) => (
                           <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-creamSoft p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
@@ -1920,13 +1918,13 @@ function App() {
                 </div>
               )}
 
-              {selectedAreas.map((area) => {
+              {populatedAreasFirst(selectedAreas, woodTotals).map((area) => {
                 const areaRows = woodTotals.filter((row) => row.area === area);
                 const areaTotal = areaRows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
 
                 return (
                   <section key={area} data-quick-add-area={area} className="rounded-lg border border-coffee/15 bg-white p-4">
-                    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className={`${areaRows.length ? "mb-4" : ""} flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}>
                       <h3 className="text-lg font-black text-coffee">{area}區木作工程</h3>
                       <div className="flex flex-wrap items-center gap-3">
                         <span className="text-sm font-bold text-stone-700">此區小計：NT$ {moneyRange(areaTotal)}</span>
@@ -1934,8 +1932,6 @@ function App() {
                         <button className="rounded-lg border border-coffee/20 bg-white px-4 py-2 text-sm font-black text-coffee" type="button" onClick={() => addDirectWoodItem(area)}>新增單項（直接計價）</button>
                       </div>
                     </div>
-
-                    {areaRows.length === 0 && <p className="py-5 text-center text-sm text-stone-600">此區尚未新增木作項目。</p>}
 
                     <div className="grid gap-3">
                       {areaRows.map((row) => (
