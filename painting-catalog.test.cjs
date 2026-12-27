@@ -31,7 +31,7 @@ test("painting rows keep area, custom text, quantity, unit and actual price cont
   assert.match(app, /value=\{row\.customText\}/);
   assert.match(app, /value=\{row\.qty\}/);
   assert.match(app, /value=\{row\.actualUnitPrice\}/);
-  assert.match(app, /<Field label="實際單價">[\s\S]*參考價：\{referenceText\(row\.item\)\}[\s\S]*<\/Field>/);
+  assert.match(app, /<TradeItemFooter row=\{row\} onNote=\{note => updatePaintingExtra[\s\S]*?<ItemReference text=\{referenceText\(row\.item\)\}/);
 });
 
 test("painting page removes the legacy base estimate from totals and exports", () => {

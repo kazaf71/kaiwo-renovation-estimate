@@ -1,10 +1,10 @@
-const CACHE_NAME = "kaiwo-estimate-v92";
+const CACHE_NAME = "kaiwo-estimate-v93";
 const APP_SHELL = [
   "/",
   "/index.html",
-  "/styles.css?v=14-unit-edit",
+  "/styles.css?v=15-trade-layout",
   "/contract-preview.jsx?v=6-whole-quote",
-  "/app.jsx?v=91-unit-edit",
+  "/app.jsx?v=92-trade-layout",
   "/note-utils.js?v=15",
   "/editable-text-utils.js?v=2",
   "/unit-utils.js?v=5",

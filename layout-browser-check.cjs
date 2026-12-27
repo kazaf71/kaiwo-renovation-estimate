@@ -55,8 +55,16 @@ async function main() {
       for (const title of ['櫃體工程','木作工程','地板工程','土水工程','保護工程','清運廢棄物工程','水電工程','油漆工程','空調工程','自訂工程']) {
         await evaluate(`Array.from(document.querySelectorAll('.trade-nav button')).find(b=>b.textContent.replace(/^\\d+/, '').trim()===${JSON.stringify(title)}).click()`);
         await delay(80);
+        if (width === 1440 && title !== '自訂工程' && title !== '木作工程' && title !== '櫃體工程') {
+          await evaluate(`Array.from(document.querySelector('.work-panel:not([hidden])').querySelectorAll('button')).find(b=>b.textContent.trim().startsWith('新增'))?.click()`);
+          await delay(100);
+          assert.ok(await evaluate(`(() => { const draft=JSON.parse(localStorage.getItem('kaiwo-estimate-trial-v1')); return Object.values(draft).filter(Array.isArray).flat().every(row=>!row || !Object.hasOwn(row,'area') || typeof row.area==='string'); })()`), `${title} saved an invalid area`);
+        }
         if (title !== '自訂工程') { await evaluate(`document.querySelector('[aria-label="新增項目的施工區域"]')?.closest('div')?.querySelector('button')?.click()`); await delay(80); }
         assert.ok(await evaluate(`Array.from(document.querySelectorAll('.entry-fields,.custom-entry-row')).some(e=>e.getClientRects().length)`),`${width}px ${title} has no visible fields`);
+        if (title !== '木作工程') {
+          assert.ok(await evaluate(`Array.from(document.querySelectorAll('.trade-item-tools')).some(e=>e.getClientRects().length && e.querySelector('textarea') && e.querySelector('.inline-subtotal'))`),`${width}px ${title} missing compact notes or subtotal`);
+        }
         const issues = await evaluate(`Array.from(document.querySelectorAll('.entry-fields,.custom-entry-row,.custom-heading-actions')).filter(e=>e.getClientRects().length).flatMap(e=>{const p=e.getBoundingClientRect();return Array.from(e.querySelectorAll('input,select,button')).filter(x=>{const r=x.getBoundingClientRect();return r.width && (r.left<p.left-2 || r.right>p.right+2)}).map(x=>x.outerHTML.slice(0,100))})`);
         assert.deepEqual(issues,[],`${width}px ${title} overflow`);
         if (process.env.LAYOUT_SCREENSHOT && width === 1440 && title === '自訂工程') {

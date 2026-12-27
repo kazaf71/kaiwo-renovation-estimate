@@ -23,5 +23,6 @@ test("paused item styling keeps entered fields editable", () => {
 });
 
 test("disabled custom rows display a zero line amount", () => {
-  assert.match(app, /custom-amount[\s\S]*?enabledSubtotal\(row, actualPricedPair\(row\.qty, row\.price\), pair\(\)\)/);
+  assert.match(app, /const subtotal = enabledSubtotal\(row, actualPricedPair\(row\.qty, row\.price\), pair\(\)\)/);
+  assert.match(app, /<TradeItemFooter row=\{\{\.\.\.row, subtotal\}\}/);
 });
