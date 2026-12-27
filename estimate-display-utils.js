@@ -4,18 +4,10 @@
   root.KaiwoEstimateDisplay = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const toComparisonSafeRow = (row, enabled, subtotalText) => {
-    const display = toSelectedLengthUnit(row);
-    const qty = Number(display.qty);
-    const low = Number(row.subtotal?.low);
-    const high = Number(row.subtotal?.high);
-    const amount = Math.round(high);
-    const price = amount / qty;
-    // Keep exact whole-number quantities and rates; otherwise quote the line as one lot.
-    if (enabled || !Number.isInteger(qty) || qty <= 0 || !Number.isFinite(amount)
-      || low !== high || !Number.isInteger(price)) {
+    if (enabled) {
       return { ...row, qty: 1, unit: "式", unitPrice: subtotalText };
     }
-    return { ...display, qty, unitPrice: `${price.toLocaleString("zh-TW")}元` };
+    return toSelectedLengthUnit(row);
   };
 
   const roundMoneyPair = (range, factor = 1) => ({
