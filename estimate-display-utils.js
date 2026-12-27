@@ -22,7 +22,7 @@
     low: Math.round(range.low * factor), high: Math.round(range.high * factor)
   });
 
-  const roundQuoteUnitPrice = value => Math.round(value / 30) * 30;
+  const roundQuoteUnitPrice = value => Math.round(value / 10) * 10;
 
   const applyRoundedMarkup = (row, factor) => {
     const key = row.actualUnitPrice !== undefined ? "actualUnitPrice" : "price";
@@ -32,7 +32,9 @@
     }
     const base = Number(original);
     const rounded = roundQuoteUnitPrice(Math.max(0, base * factor));
-    const subtotal = base > 0 ? roundMoneyPair(row.subtotal, rounded / base) : {low:0, high:0};
+    const quantity = Number(row.billableQuantity ?? row.qty ?? 0);
+    const amount = row.enabled === false ? 0 : Math.max(0, quantity) * rounded;
+    const subtotal = {low:amount, high:amount};
     return {...row, [key === "price" ? "basePrice" : "baseActualUnitPrice"]:original,
       [key]:key === "price" ? rounded : String(rounded), subtotal};
   };

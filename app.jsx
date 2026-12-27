@@ -217,11 +217,11 @@ function Field({ label, children }) {
 function MarkedUnitPriceInput({value, originalValue, onChange, className, label = "實際單價"}) {
   const hasPrice = value !== undefined && value !== null && value !== "";
   return <div className="marked-price-fields">
-    <div className="grid gap-1 text-xs font-bold text-stone-600">原始實際單價
+    <div className="marked-original">原始實際單價
       <input className={className} type="number" min="0" step="any" aria-label={`${label}（原始）`} value={originalValue ?? ""} placeholder="自行填入"
         onChange={event => onChange(event.target.value)} />
     </div>
-    <div className="grid min-h-10 content-center rounded-md bg-cream px-2 py-1 text-xs font-bold text-stone-600">
+    <div className="marked-result">
       <span>加價後單價</span>
       <strong className="text-sm text-coffee">{hasPrice ? `NT$ ${money(Number(value))}` : "未填"}</strong>
     </div>
@@ -249,7 +249,7 @@ function AreaSelect({ value, onChange, selectedAreas, allAreas, includeWhole = t
   );
 }
 
-function LengthBilling({ row, onChange, cabinet = false }) {
+function LengthBilling({ row, onChange, cabinet = false, compact = false }) {
   const mode = row.lengthMode || "legacy";
   const active = mode === "cm" || mode === "feet";
   const exactFeet = row.measurementFeet ?? (active ? (mode === "cm" ? Number(row.lengthInput || 0) / 30.3 : Number(row.lengthInput || 0)) : (cabinet ? cabinetBillableQuantity(row) : Number(row.qty || 0)));
@@ -258,17 +258,22 @@ function LengthBilling({ row, onChange, cabinet = false }) {
     onChange({lengthMode:next, measurementFeet:feet, lengthInput:next === "cm" ? feet * 30.3 : feet, legacyQuantity:active ? row.legacyQuantity : row.qty, legacyUnit:active ? row.legacyUnit : row.unit, qty:selectedLengthQuantity(feet, next), unit:"尺"});
   };
   return <div className="length-billing">
+    {!compact && <strong>計價方式</strong>}
     {[['feet','台尺計價',2],['cm','公分計價',1]].map(([key,label,digits]) => <Field key={key} label={label}><input type="number" min="0" step={key === 'cm' ? '0.1' : '0.01'} className={mode === key ? 'measurement-active' : 'measurement-inactive'} value={editing?.key === key ? editing.value : active ? (key === 'cm' ? exactFeet * 30.3 : exactFeet).toFixed(digits) : ''} onFocus={() => update(key,exactFeet)} onChange={event => {const value=event.target.value; setEditing({key,value});update(key,key==='cm'?Number(value)/30.3:Number(value));}} onBlur={() => setEditing(null)} /></Field>)}
     <div>計價數量：<b>{active ? mode === 'cm' ? `${(Number(row.qty || 0)*30.3).toFixed(1)} 公分` : `${Number(row.qty || 0).toFixed(2)} 尺` : '原有數量'}</b>{active && <button type="button" onClick={() => onChange({lengthMode:'legacy',qty:row.legacyQuantity ?? row.qty,unit:row.legacyUnit ?? row.unit})}>恢復原有計價</button>}</div>
   </div>;
 }
 
 function NoteField({ value, onChange, disabled = false }) {
+  const [expanded, setExpanded] = React.useState(Boolean(value));
   return (
+    <details className="compact-note" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <summary>備註{value ? " ●" : ""}</summary>
     <label className="item-note">
       <span>備註（選填）</span>
       <textarea rows="2" value={value || ""} disabled={disabled} placeholder="填寫此項目的施工備註" onChange={(event) => onChange(event.target.value)} />
     </label>
+    </details>
   );
 }
 
@@ -282,12 +287,12 @@ function UnitSelect({ value, onChange, className = numberInputClass }) {
   );
 }
 
-function ItemEnabledToggle({ enabled, onChange }) {
+function ItemEnabledToggle({ enabled, onChange, onDelete, children }) {
   return (
-    <label className="item-enabled-toggle">
+    <div className="item-actions"><label className="item-enabled-toggle">
       <input type="checkbox" checked={enabled} onChange={(event) => onChange(event.target.checked)} />
       <span>顯示／計價</span>
-    </label>
+    </label>{onDelete && <button type="button" className="item-delete" onClick={onDelete}>刪除</button>}{children}</div>
   );
 }
 
@@ -485,7 +490,7 @@ function Card({ title, children, defaultOpen = true, onInquiry, markupPercent, o
       </summary>
       <div className="border-t border-coffee/10 p-4">
         {onMarkupChange && <div className="no-print mb-4 flex flex-wrap items-end justify-between gap-3 rounded-md border border-coffee/15 bg-white px-4 py-3">
-          <div><strong className="text-sm">本工種加價</strong><div className="mt-1 text-xs text-stone-500">加價後單價以 30 元為級距取整</div></div>
+          <strong className="text-sm">本工種加價</strong>
           <label className="flex items-center gap-2 text-sm font-bold">加價比例
             <input className="w-24 rounded border border-stone-400 bg-white px-3 py-2" aria-label={`${title}加價比例`} type="number" min="0" step="0.1" value={markupPercent} onChange={event => onMarkupChange(event.target.value)} />%
           </label>
@@ -524,7 +529,8 @@ function App() {
   const updatePaymentStage = (id, patch) => {
     setPaymentStages((stages) => stages.map((stage) => stage.id === id ? {...stage, ...patch} : stage));
   };
-  const [activeSection, setActiveSection] = React.useState("基本資料");
+  const [activeSection, setActiveSection] = React.useState(() =>
+    ["localhost", "127.0.0.1"].includes(location.hostname) && location.hash === "#wood-preview" ? "木作工程估價" : "基本資料");
   const [quickAddArea, setQuickAddArea] = React.useState("");
   const [customTrades, setCustomTrades] = useDraftState("customTrades", []);
   const [tradeMarkup, setTradeMarkup] = useDraftState("tradeMarkup", {});
@@ -1763,14 +1769,15 @@ function App() {
               {cleaningTotals.length === 0 && <p className="text-sm text-stone-600">尚未新增清潔項目。</p>}
               {cleaningTotals.map(row => (
                 <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={enabled => updateCleaning(row.id, {enabled})} />
+                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={enabled => updateCleaning(row.id, {enabled})} onDelete={() => { setCleaningRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }} />
                   <div className="entry-fields grid gap-3 md:grid-cols-[130px_1fr_100px_100px_140px_auto] md:items-end">
                     <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={area => updateCleaning(row.id, {area})} />
                     <Field label="項目文字"><input className={fullTextInputClass} value={row.customText} onChange={e => updateCleaning(row.id, {customText:e.target.value})} /></Field>
+                    <div className="billing-fields">
                     <Field label="數量"><input className={numberInputClass} type="number" min="0" value={row.qty} onChange={e => updateCleaning(row.id, {qty:editableNumber(e.target.value)})} /></Field>
                     <UnitSelect value={row.unit} onChange={unit => updateCleaning(row.id, {unit})} />
                     <Field label="實際單價"><MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateCleaning(row.id, {actualUnitPrice:value})} /></Field>
-                    <button type="button" className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" onClick={() => { setCleaningRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }}>刪除</button>
+                    </div>
                   </div>
                   <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">小計：<b>NT$ {moneyRange(row.subtotal)}</b></div>
                   <NoteField value={row.note} onChange={note => updateCleaning(row.id, {note})} />
@@ -1788,14 +1795,15 @@ function App() {
               {demolitionTotals.length === 0 && <p className="text-sm text-stone-600">尚未新增拆除項目。</p>}
               {demolitionTotals.map(row => (
                 <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={enabled => updateDemolition(row.id, {enabled})} />
+                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={enabled => updateDemolition(row.id, {enabled})} onDelete={() => { setDemolitionRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }} />
                   <div className="entry-fields grid gap-3 md:grid-cols-[130px_1fr_100px_100px_140px_auto] md:items-end">
                     <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={area => updateDemolition(row.id, {area})} />
                     <Field label="項目文字"><input className={fullTextInputClass} value={row.customText} onChange={e => updateDemolition(row.id, {customText:e.target.value})} /></Field>
+                    <div className="billing-fields">
                     <Field label="數量"><input className={numberInputClass} type="number" min="0" value={row.qty} onChange={e => updateDemolition(row.id, {qty:editableNumber(e.target.value)})} /></Field>
                     <UnitSelect value={row.unit} onChange={unit => updateDemolition(row.id, {unit})} />
                     <Field label="實際單價"><MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateDemolition(row.id, {actualUnitPrice:value})} /></Field>
-                    <button type="button" className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" onClick={() => { setDemolitionRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }}>刪除</button>
+                    </div>
                   </div>
                   <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">小計：<b>NT$ {moneyRange(row.subtotal)}</b></div>
                   <NoteField value={row.note} onChange={note => updateDemolition(row.id, {note})} />
@@ -1839,8 +1847,8 @@ function App() {
                       <div className="grid gap-3">
                         {areaRows.map((row) => (
                           <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-creamSoft p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                            <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateCabinet(row.id, { enabled })} />
-                            <div className={`entry-fields grid gap-3 md:grid-cols-2 ${row.pricingMode === "direct" ? "xl:grid-cols-[150px_1fr_100px_100px_130px]" : "xl:grid-cols-[130px_1fr_1fr_110px_90px_90px_120px]"}`}>
+                            <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateCabinet(row.id, { enabled })} onDelete={() => { setCabinetRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }} />
+                            <div className={`entry-fields cabinet-entry-grid ${row.pricingMode === "direct" ? "cabinet-entry-direct" : ""}`}>
                               <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => { ensureWholeArea(area); setCabinetRows((rows) => moveItemToArea(rows, row.id, area)); setShowResult(false); }} />
                               {row.pricingMode !== "direct" && (
                                 <Field label="高度分類">
@@ -1858,6 +1866,7 @@ function App() {
                                   <input className={numberInputClass} type="number" min="0" value={row.widthCm} onChange={(e) => updateCabinet(row.id, { widthCm: editableNumber(e.target.value) })} />
                                 </Field>
                               )}
+                              <div className="billing-fields">
                               <Field label="數量">
                                 <input className={numberInputClass} type="number" min="0" disabled={["cm", "feet"].includes(row.lengthMode)} value={row.qty} onChange={(e) => updateCabinet(row.id, { qty: editableNumber(e.target.value) })} />
                               </Field>
@@ -1865,6 +1874,7 @@ function App() {
                               <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
                                 <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} label="台尺單價" onChange={value => updateCabinet(row.id, { actualUnitPrice: value })} />
                               </Field>
+                              </div>
                             </div>
                             {row.pricingMode === "direct" ? (
                               <div className="mt-3 grid gap-2 rounded-lg bg-white px-3 py-3 text-sm text-stone-700 md:grid-cols-2">
@@ -1880,7 +1890,6 @@ function App() {
                             )}
                             <LengthBilling row={row} cabinet onChange={patch => updateCabinet(row.id, patch)} />
                             <NoteField value={row.note} onChange={(note) => updateCabinet(row.id, { note })} />
-                            <button className="mt-3 rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => setCabinetRows((rows) => rows.filter((item) => item.id !== row.id))}>刪除此櫃體</button>
                           </div>
                         ))}
                       </div>
@@ -1918,20 +1927,21 @@ function App() {
 
                     <div className="grid gap-3">
                       {areaRows.map((row) => (
-                        <div key={row.id} data-estimate-item-id={row.id} className={`rounded-lg border border-coffee/10 bg-cream p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                          <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateWood(row.id, { enabled })} />
-                          <div className={row.pricingMode === "direct" ? "entry-fields grid gap-3 md:grid-cols-[130px_1fr_100px_100px_140px_auto] md:items-end" : "entry-fields wood-entry-grid"}>
+                        <div key={row.id} data-estimate-item-id={row.id} className={`wood-item rounded-lg border border-coffee/10 bg-cream p-3 ${isItemEnabled(row) ? "" : "item-paused"}`}>
+                          <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateWood(row.id, { enabled })} onDelete={() => { setWoodRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }} />
+                          <div className={`entry-fields wood-entry-grid ${row.pricingMode === "direct" ? "wood-entry-direct" : ""}`}>
                             <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => { ensureWholeArea(area); setWoodRows((rows) => moveItemToArea(rows, row.id, area)); setShowResult(false); }} />
                             {row.pricingMode !== "direct" && (
                               <Field label="木作項目">
-                                <select className="rounded-lg border border-coffee/20 px-3 py-2" value={row.itemId} onChange={(e) => updateWoodItem(row.id, e.target.value)}>
+                                <select title={referenceText(row.item)} className="rounded-lg border border-coffee/20 px-3 py-2" value={row.itemId} onChange={(e) => updateWoodItem(row.id, e.target.value)}>
                                   {pricing.woodworkItems.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                                 </select>
                               </Field>
                             )}
-                            <Field label="項目文字（可自由輸入）">
+                            <Field label="項目文字">
                               <input className={`${fullTextInputClass} wood-text-input`} value={row.customText} placeholder={`填寫${area}要施作的木作內容`} onChange={(e) => updateWood(row.id, { customText: e.target.value })} />
                             </Field>
+                            <div className="billing-fields">
                             <Field label="數量／尺寸">
                               <input className={numberInputClass} type="number" min="0" disabled={["cm", "feet"].includes(row.lengthMode)} value={row.qty} onChange={(e) => updateWood(row.id, { qty: editableNumber(e.target.value) })} />
                             </Field>
@@ -1939,21 +1949,18 @@ function App() {
                             <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
                               <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateWood(row.id, { actualUnitPrice: value })} />
                             </Field>
-                            <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => setWoodRows((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
+                            </div>
                           </div>
-                          <div className="mt-3 rounded-lg bg-white px-3 py-3 text-sm text-stone-700">
-                            {row.pricingMode !== "direct" && <div>參考依據：<b>{referenceText(row.item)}</b></div>}
-                            {row.pricingMode === "direct" && <div>計價方式：<b>數量 × 單價（不套用參考價）</b></div>}
-                            小計：<b>NT$ {moneyRange(row.subtotal)}</b>
-                          </div>
-                          <LengthBilling row={row} onChange={patch => updateWood(row.id, patch)} />
-                          <NoteField value={row.note} onChange={(note) => updateWood(row.id, { note })} />
+                          <div className="wood-item-tools">
+                          <b className="inline-subtotal">小計：NT$ {moneyRange(row.subtotal)}</b>
                           <button type="button" className="custom-add" disabled={paintingExtras.some((item) => item.sourceWoodId === row.id)} onClick={() => {
                             if (!paintingExtras.some((item) => item.sourceWoodId === row.id)) {
                               setPaintingExtras((items) => [...items, {id:crypto.randomUUID(),sourceWoodId:row.id,followWoodQuantity:true,enabled:true,pricingMode:"direct",area:row.area,itemId:pricing.paintingExtraItems[0].id,customText:`${row.customText || row.item.name}油漆`,qty:row.qty,unit:row.unit,actualUnitPrice:"",note:row.note || ""}]);
                             }
                             setShowResult(false);
                           }}>{paintingExtras.some((item) => item.sourceWoodId === row.id) ? "已加入油漆" : "＋ 加入油漆"}</button>
+                          <LengthBilling row={row} compact onChange={patch => updateWood(row.id, patch)} />
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -1971,12 +1978,13 @@ function App() {
               </div>
               {flooringTotals.map((row) => (
                 <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateFloor(row.id, { enabled })} />
+                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateFloor(row.id, { enabled })} onDelete={() => { if (window.confirm("確定刪除此地板區域？")) { setFloorRows(rows => removeFloorRow(rows, row.id)); setShowResult(false); } }} />
                   <div className="entry-fields grid gap-3 md:grid-cols-[130px_1fr_100px_90px_120px_auto] md:items-end">
                     <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={(area) => updateFloor(row.id, { area })} />
                     <Field label="項目文字">
                       <input className={fullTextInputClass} value={row.customText} onChange={(event) => updateFloor(row.id, { customText: event.target.value })} />
                     </Field>
+                    <div className="billing-fields">
                     <Field label="數量／坪數">
                       <input className={numberInputPanelClass} type="number" min="0" value={row.qty} onChange={(event) => updateFloor(row.id, { qty: editableNumber(event.target.value) })} />
                     </Field>
@@ -1984,7 +1992,7 @@ function App() {
                     <Field label="實際單價">
                       <MarkedUnitPriceInput className={numberInputPanelClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateFloor(row.id, { actualUnitPrice: value })} />
                     </Field>
-                    <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => { if (window.confirm("確定刪除此地板區域？")) { setFloorRows((rows) => removeFloorRow(rows, row.id)); setShowResult(false); } }}>刪除</button>
+                    </div>
                   </div>
                   <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">目前小計：<b>NT$ {moneyRange(row.subtotal)}</b></div>
                   <NoteField value={row.note} onChange={(note) => updateFloor(row.id, { note })} />
@@ -2012,10 +2020,10 @@ function App() {
 
                 {masonryTotals.map((row) => (
                   <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                    <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateMasonry(row.id, { enabled })} />
+                    <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateMasonry(row.id, { enabled })} onDelete={() => { setMasonryRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }} />
                     <div className={`entry-fields grid gap-3 md:items-end ${row.pricingMode === "direct" ? "md:grid-cols-[130px_1fr_90px_90px_120px_auto]" : "md:grid-cols-[130px_1fr_1fr_90px_90px_120px_auto]"}`}>
                       <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updateMasonry(row.id, { area })} />
-                      {row.pricingMode !== "direct" && (
+                            {row.pricingMode !== "direct" && (
                         <Field label="土水項目">
                           <select className="rounded-lg border border-coffee/20 px-3 py-2" value={row.itemId} onChange={(e) => updateMasonryItem(row.id, e.target.value)}>
                             {pricing.masonryItems.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -2025,6 +2033,7 @@ function App() {
                       <Field label="項目文字">
                         <input className={fullTextInputClass} value={row.customText} onChange={(e) => updateMasonry(row.id, { customText: e.target.value })} />
                       </Field>
+                      <div className="billing-fields">
                       <Field label="數量">
                         <input className={numberInputClass} type="number" min="0" value={row.qty} onChange={(e) => updateMasonry(row.id, { qty: editableNumber(e.target.value) })} />
                       </Field>
@@ -2032,7 +2041,7 @@ function App() {
                       <Field label="實際單價">
                         <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateMasonry(row.id, { actualUnitPrice: value })} />
                       </Field>
-                      <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50" type="button" onClick={() => setMasonryRows((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
+                      </div>
                     </div>
                     <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">
                       {row.pricingMode !== "direct" && <div>參考依據：<b>{referenceText(row.item)}</b></div>}
@@ -2054,12 +2063,13 @@ function App() {
               </div>
               {protectionTotals.map((row) => (
                 <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateProtection(row.id, { enabled })} />
+                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateProtection(row.id, { enabled })} onDelete={() => { setProtectionRows(rows => removeProtectionRow(rows, row.id)); setShowResult(false); }} />
                   <div className="entry-fields grid gap-3 md:grid-cols-[130px_1fr_100px_100px_140px_auto] md:items-end">
                     <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={(area) => updateProtection(row.id, { area })} />
                     <Field label="項目文字">
                       <input className={fullTextInputClass} value={row.customText} onChange={(e) => updateProtection(row.id, { customText: e.target.value })} />
                     </Field>
+                    <div className="billing-fields">
                     <Field label="數量">
                       <input className={numberInputClass} type="number" min="0" value={row.qty} onChange={(e) => updateProtection(row.id, { qty: editableNumber(e.target.value) })} />
                     </Field>
@@ -2067,7 +2077,7 @@ function App() {
                     <Field label="實際單價">
                       <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateProtection(row.id, { actualUnitPrice: value })} />
                     </Field>
-                    <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => { setProtectionRows((rows) => removeProtectionRow(rows, row.id)); setShowResult(false); }}>刪除</button>
+                    </div>
                   </div>
                   <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">小計：<b>NT$ {moneyRange(row.subtotal)}</b></div>
                   <NoteField value={row.note} onChange={(note) => updateProtection(row.id, { note })} />
@@ -2085,12 +2095,13 @@ function App() {
               </div>
               {cleanupTotals.map((row) => (
                   <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateCleanup(row.id, { enabled })} />
+                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateCleanup(row.id, { enabled })} onDelete={() => { setCleanupRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }} />
                   <div className="entry-fields grid gap-3 md:grid-cols-[130px_1fr_100px_100px_140px_auto] md:items-end">
                     <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={(area) => updateCleanup(row.id, { area })} />
                     <Field label="項目文字">
                       <input className={fullTextInputClass} value={row.customText} placeholder="例如：工程廢棄物1車＋搬運費" onChange={(e) => updateCleanup(row.id, { customText: e.target.value })} />
                     </Field>
+                    <div className="billing-fields">
                     <Field label="數量">
                       <input className={numberInputClass} type="number" min="0" value={row.qty} onChange={(e) => updateCleanup(row.id, { qty: editableNumber(e.target.value) })} />
                     </Field>
@@ -2098,7 +2109,7 @@ function App() {
                     <Field label="實際單價">
                       <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateCleanup(row.id, { actualUnitPrice: value })} />
                     </Field>
-                    <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700" type="button" onClick={() => { setCleanupRows((rows) => rows.filter((item) => item.id !== row.id)); setShowResult(false); }}>刪除</button>
+                    </div>
                 </div>
                   <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">小計：<b>NT$ {moneyRange(row.subtotal)}</b></div>
                   <NoteField value={row.note} onChange={(note) => updateCleanup(row.id, { note })} />
@@ -2121,7 +2132,7 @@ function App() {
 
                 {plumbingExtraTotals.map((row) => (
                 <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                    <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updatePlumbingExtra(row.id, { enabled })} />
+                    <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updatePlumbingExtra(row.id, { enabled })} onDelete={() => { setPlumbingExtras(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }} />
                     <div className={`entry-fields grid gap-3 md:items-end ${row.pricingMode === "direct" ? "md:grid-cols-[130px_1fr_90px_90px_120px_auto]" : "md:grid-cols-[130px_1fr_1fr_90px_90px_120px_auto]"}`}>
                       <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updatePlumbingExtra(row.id, { area })} />
                       {row.pricingMode !== "direct" && (
@@ -2141,7 +2152,6 @@ function App() {
                       <Field label="實際單價">
                         <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updatePlumbingExtra(row.id, { actualUnitPrice: value })} />
                       </Field>
-                      <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50" type="button" onClick={() => setPlumbingExtras((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
                     </div>
                     <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">
                       {row.pricingMode !== "direct" && <div>參考依據：<b>{referenceText(row.item)}</b></div>}
@@ -2168,7 +2178,7 @@ function App() {
 
                 {paintingExtraTotals.map((row) => (
                   <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                    <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updatePaintingExtra(row.id, { enabled })} />
+                    <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updatePaintingExtra(row.id, { enabled })} onDelete={() => { setPaintingExtras(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }} />
                     {row.sourceWoodId && <label className="quantity-follow"><input type="checkbox" checked={row.followWoodQuantity === true} disabled={!woodRows.some(item => item.id === row.sourceWoodId)} onChange={event => updatePaintingExtra(row.id, {followWoodQuantity:event.target.checked})} />數量與單位跟隨木作{!woodRows.some(item => item.id === row.sourceWoodId) && "（來源已刪除，保留最後數量）"}</label>}
                     <div className={`entry-fields painting-fields ${row.pricingMode === "direct" ? "painting-direct" : "painting-catalog"}`}>
                       <div className="painting-area">
@@ -2198,7 +2208,6 @@ function App() {
                           {row.pricingMode !== "direct" && <small className="text-xs leading-5 text-stone-500">參考價：{referenceText(row.item)}</small>}
                         </div>
                       </Field>
-                      <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50" type="button" onClick={() => setPaintingExtras((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
                     </div>
                     <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">
                       {row.pricingMode === "direct" && <div>計價方式：<b>數量 × 單價（不套用參考價）</b></div>}
@@ -2230,7 +2239,7 @@ function App() {
 
                 {airConditioningTotals.map((row) => (
                   <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                    <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateAirConditioning(row.id, { enabled })} />
+                    <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateAirConditioning(row.id, { enabled })} onDelete={() => { setAirConditioningRows(rows => rows.filter(item => item.id !== row.id)); setShowResult(false); }} />
                     <div className={`entry-fields grid gap-3 md:items-end ${row.pricingMode === "direct" ? "md:grid-cols-[130px_1fr_90px_90px_120px_auto]" : "md:grid-cols-[130px_1fr_1fr_90px_90px_120px_auto]"}`}>
                       <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} allowCustom onChange={(area) => updateAirConditioning(row.id, { area })} />
                       {row.pricingMode !== "direct" && (
@@ -2250,7 +2259,6 @@ function App() {
                       <Field label="實際單價">
                         <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateAirConditioning(row.id, { actualUnitPrice: value })} />
                       </Field>
-                      <button className="rounded-lg border border-red-200 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50" type="button" onClick={() => setAirConditioningRows((rows) => rows.filter((item) => item.id !== row.id))}>刪除</button>
                     </div>
                     <div className="mt-3 rounded-lg bg-cream px-3 py-3 text-sm text-stone-700">
                       {row.pricingMode !== "direct" && <div>參考依據：<b>{referenceText(row.item)}</b></div>}
@@ -2268,7 +2276,7 @@ function App() {
             {!customTrades.length && <p className="custom-empty">尚無自訂工程</p>}
             {customTotals.map((trade) => <section className="custom-trade" key={trade.id}>
               <div className="no-print mb-4 flex flex-wrap items-end justify-between gap-3 rounded-md border border-coffee/15 bg-white px-4 py-3">
-                <div><strong className="text-sm">本工種加價</strong><div className="mt-1 text-xs text-stone-500">加價後單價以 30 元為級距取整</div></div>
+                <strong className="text-sm">本工種加價</strong>
                 <label className="flex items-center gap-2 text-sm font-bold">加價比例
                   <input className="w-24 rounded border border-stone-400 bg-white px-3 py-2" aria-label={`${trade.name || "自訂工程"}加價比例`} type="number" min="0" step="0.1" value={tradeMarkup[`custom-${trade.id}`] ?? ""} onChange={event => setTradeMarkupValue(`custom-${trade.id}`, event.target.value)} />%
                 </label>
@@ -2283,17 +2291,16 @@ function App() {
               <div className="custom-table-wrap"><table className="custom-table"><thead><tr><th>顯示／計價</th><th>項目</th><th>施工區域</th><th>數量</th><th>單位</th><th>單價</th><th>單項總價</th><th></th></tr></thead><tbody>
                 {trade.rows.map((row) => <React.Fragment key={row.id}>
                   <tr data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`custom-entry-row ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                    <td><ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, enabled} : item)})} /></td>
+                    <td><ItemEnabledToggle enabled={isItemEnabled(row)} onChange={(enabled) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, enabled} : item)})} onDelete={() => { if (window.confirm("確定刪除此項目？")) updateCustomTrade(trade.id, {rows: trade.rows.filter(item => item.id !== row.id)}); }} /></td>
                     <td><Field label="項目"><input aria-label="項目" placeholder="項目" value={row.name} onChange={(e) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, name: e.target.value} : item)})} /></Field></td>
                     <td><AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={(area) => updateCustomTrade(trade.id, {rows: moveItemToArea(trade.rows, row.id, area)})} /></td>
                     <td><Field label="數量"><input aria-label="數量" placeholder="數量" type="number" min="0" step="any" value={row.qty} onChange={(e) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, qty: e.target.value !== '' ? Math.max(0, Number(e.target.value)) : e.target.value} : item)})} /></Field></td>
                     <td><UnitSelect value={row.unit} onChange={(unit) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, unit} : item)})} /></td>
                     <td><MarkedUnitPriceInput className="custom-price-input" label="單價" value={row.price} originalValue={row.basePrice ?? row.price} onChange={value => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, price: value !== '' ? Math.max(0, Number(value)) : value} : item)})} /></td>
                     <td className="custom-amount"><div className="grid gap-1"><span className="text-xs font-bold">單項總價</span><strong>{row.price === '' ? '未填單價' : moneyRange(enabledSubtotal(row, actualPricedPair(row.qty, row.price), pair()))}</strong></div></td>
-                    <td><button title="刪除項目" aria-label="刪除項目" type="button" onClick={() => { if (window.confirm("確定刪除此項目？")) updateCustomTrade(trade.id, {rows: trade.rows.filter((item) => item.id !== row.id)}); }}>×</button></td>
                   </tr>
                   <tr className={`custom-note-row ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                    <td colSpan="8"><NoteField value={row.note} onChange={(note) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, note} : item)})} /></td>
+                    <td colSpan="7"><NoteField value={row.note} onChange={(note) => updateCustomTrade(trade.id, {rows: trade.rows.map((item) => item.id === row.id ? {...item, note} : item)})} /></td>
                   </tr>
                 </React.Fragment>)}
               </tbody></table></div>

@@ -19,21 +19,23 @@ test("markup scales both line prices and subtotals and is included in estimate e
   assert.match(app, /const rawEstimateRows = \[[\s\S]*?cabinetTotals[\s\S]*?woodTotals[\s\S]*?paintingExtraTotals/);
 });
 
-test("quote prices round to the nearest 30 after markup and totals use the rounded rate", () => {
+test("only marked unit prices round to the nearest 10 before multiplying quantity", () => {
   const {roundQuoteUnitPrice, applyRoundedMarkup} = require("./estimate-display-utils.js");
-  for (const [input, expected] of [[313,300],[361,360],[358,360],[419,420],[3857,3870],[14,0],[15,30],[30,30],[45,60]]) {
+  for (const [input, expected] of [[313,310],[361,360],[358,360],[419,420],[3857,3860],[14,10],[15,20],[30,30],[45,50],[315.7,320],[1454.75,1450]]) {
     assert.equal(roundQuoteUnitPrice(input), expected);
   }
-  const row = {actualUnitPrice:"285", subtotal:{low:570, high:570}};
+  const row = {actualUnitPrice:"285", qty:2, subtotal:{low:570, high:570}};
   const result = applyRoundedMarkup(row, 1.1);
-  assert.equal(result.actualUnitPrice, "300");
-  assert.deepEqual(result.subtotal, {low:600, high:600});
+  assert.equal(result.actualUnitPrice, "310");
+  assert.deepEqual(result.subtotal, {low:620, high:620});
   assert.equal(result.baseActualUnitPrice, "285");
   assert.equal(row.actualUnitPrice, "285");
-  const custom = applyRoundedMarkup({price:361, subtotal:{low:1083, high:1083}}, 1);
+  const custom = applyRoundedMarkup({price:361, qty:3, subtotal:{low:1083, high:1083}}, 1);
   assert.equal(custom.price, 360);
   assert.deepEqual(custom.subtotal, {low:1080, high:1080});
-  assert.deepEqual(applyRoundedMarkup({...row, subtotal:{low:0, high:0}}, 1).subtotal, {low:0, high:0});
+  assert.deepEqual(applyRoundedMarkup({...row, enabled:false}, 1).subtotal, {low:0, high:0});
+  assert.deepEqual(applyRoundedMarkup({actualUnitPrice:313, qty:1.25, subtotal:{low:391.25, high:391.25}}, 1).subtotal, {low:387.5, high:387.5});
+  assert.deepEqual(applyRoundedMarkup({actualUnitPrice:301, qty:1.25, subtotal:{low:376.25, high:376.25}}, 1).subtotal, {low:375, high:375});
 });
 
 test("trade price editors show the editable original rate beside the marked rate", () => {
