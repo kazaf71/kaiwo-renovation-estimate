@@ -284,12 +284,24 @@ function InlineNoteField({value, onChange}) {
 }
 
 function UnitSelect({ value, onChange, className = numberInputClass }) {
+  const [editing, setEditing] = React.useState(false);
+  const customOption = "__custom_unit__";
   return (
-    <Field label="單位">
-      <select aria-label="單位" className={className} value={value} onChange={(event) => onChange(event.target.value)}>
-        {unitChoices(value).map((unit) => <option key={unit} value={unit}>{unit}</option>)}
-      </select>
-    </Field>
+    <div className="unit-field">
+      <span className="text-sm font-bold text-stone-700">單位</span>
+      {editing ? <div className="unit-edit">
+        <input aria-label="自行輸入單位" autoFocus className={className} value={value ?? ""} placeholder="輸入單位" onFocus={event => event.target.select()}
+          onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === "Escape" || event.key === "Enter") { event.preventDefault(); setEditing(false); } }} />
+        <button type="button" title="切回下拉快選" aria-label="切回單位快選" onClick={() => setEditing(false)}>▾</button>
+      </div> : <select aria-label="單位" className={className} value={value ?? ""} onChange={event => {
+        if (event.target.value === customOption) setEditing(true);
+        else onChange(event.target.value);
+      }}>
+        {!value && <option value="">選擇單位</option>}
+        {unitChoices(value).map(unit => <option key={unit} value={unit}>{unit}</option>)}
+        <option value={customOption}>自行輸入…</option>
+      </select>}
+    </div>
   );
 }
 
