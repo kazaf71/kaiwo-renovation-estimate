@@ -4,6 +4,7 @@ const { cleanNote, noteLine } = window.KaiwoNotes;
 const { editableNumber, editableText, editableUnit } = window.KaiwoEditableText;
 const { unitChoices } = window.KaiwoUnits;
 const { isItemEnabled, enabledRows, enabledSubtotal, mergeImportedDraft, updateStoredTradeRows } = window.KaiwoItemEnabled;
+const { auditEstimate, auditNumberOrder } = window.KaiwoEstimateAudit;
 const { migrateFloorRows, updateFloorRow, removeFloorRow } = window.KaiwoFlooringRows;
 const { areaChoices, moveItemToArea, visibleTradeAreas, migrateProtectionRows, updateProtectionRow, removeProtectionRow } = window.KaiwoAreas;
 const {
@@ -345,7 +346,7 @@ function VendorQuoteControl({tradeKey}) {
     {row?.hasVendorQuote && <span>校正後利潤 <b>NT$ {money(row.profit)}</b></span>}
   </div>;
 }
-const workSections = ["基本資料", "需要估價的區域", "保護工程", "木作工程估價", "櫃體工程估價", "水電工程估價", "油漆工程估價", "地板工程", "土水工程估價", "空調工程估價", "拆除工程", "清運廢棄物工程", "清潔工程", "自訂工程", "付款方式"];
+const workSections = ["基本資料", "需要估價的區域", "保護工程", "木作工程估價", "櫃體工程估價", "水電工程估價", "油漆工程估價", "地板工程", "土水工程估價", "空調工程估價", "拆除工程", "清運廢棄物工程", "清潔工程", "自訂工程", "付款方式", "估價除錯"];
 
 const inquiryHeaders = ["編號", "施工區域", "項目", "數量", "單位", "單價", "廠商備註"];
 const inquiryCompanyName = "楷沃室內裝修有限公司";
@@ -562,7 +563,7 @@ function TradeSpacePicker({ tradeKey }) {
 function Card({ title, children, defaultOpen = true, onInquiry, markupPercent, onMarkupChange, originalSubtotal, markedSubtotal }) {
   const active = React.useContext(WorkspaceContext);
   return (
-    <details open={true} hidden={active !== title} className="work-panel print-card rounded-lg border border-coffee/15 bg-creamSoft shadow-md shadow-coffee/5">
+    <details open={true} hidden={active !== title} className={`work-panel print-card rounded-lg border border-coffee/15 bg-creamSoft shadow-md shadow-coffee/5 ${title === "估價除錯" ? "no-print" : ""}`}>
       <summary onClick={(event) => event.preventDefault()} className="no-print flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
         <h2 className="text-lg font-black text-coffee">{title}</h2>
         <span className="rounded-md bg-wood/35 px-2.5 py-1 text-xs font-bold text-coffee">展開／收合</span>
@@ -703,6 +704,8 @@ function App() {
   const [comparisonSafeMode, setComparisonSafeMode] = useDraftState("comparisonSafeMode", false);
   const [managementPercent, setManagementPercent] = useDraftState("managementPercent", "");
   const [showResult, setShowResult] = React.useState(false);
+  const [auditRun, setAuditRun] = React.useState(false);
+  const [auditKept, setAuditKept] = React.useState(new Set());
   const [copied, setCopied] = React.useState(false);
   const [pdfDownloading, setPdfDownloading] = React.useState(false);
   const [cabinetRows, setCabinetRows] = useDraftState("cabinetRows", []);
@@ -1358,6 +1361,44 @@ function App() {
       key === "櫃體工程" ? tradeAreas("cabinet", rows) : selectedAreas;
     return [key, [...new Set([...areas, ...rows.map(row => String(row.area || "").trim()).filter(Boolean)])]];
   }));
+  const auditRows = Object.entries(spaceRows).flatMap(([key, rows]) => {
+    const custom = customTotals.find(trade => `custom-${trade.id}` === key);
+    return rows.map((row, index) => ({
+      id:row.id, tradeKey:key, trade:custom ? custom.name || "自訂工程" : key,
+      area:row.area || "未填區域", name:row.customText ?? row.name ?? "",
+      qty:row.billableQuantity ?? row.qty, unit:row.unit,
+      price:row.actualUnitPrice ?? row.price, subtotal:row.subtotal,
+      enabled:row.enabled, position:index + 1
+    }));
+  });
+  const auditIssues = auditRun ? [...auditEstimate(auditRows), ...auditNumberOrder(estimateTradeGroups)] : [];
+  const auditKey = issue => JSON.stringify([issue.kind, issue.trade, issue.area,
+    issue.rows.map(row => [row.tradeKey, row.id, row.name, row.qty, row.unit, row.price])]);
+  const auditLabels = {duplicate:"重複項目", similar:"疑似重複", missing:"資料未填完整", amount:"金額異常", number:"編號順序異常"};
+  const goToAuditRow = row => {
+    const section = row.tradeKey.startsWith("custom-") ? "自訂工程" :
+      workSections.find(title => title.replace(/估價$/, "") === row.tradeKey);
+    if (!section) return;
+    setActiveSection(section);
+    window.setTimeout(() => {
+      const target = [...document.querySelectorAll("[data-estimate-item-id]")]
+        .find(element => element.dataset.estimateItemId === String(row.id) && !element.closest("[hidden]"));
+      target?.scrollIntoView({behavior:"smooth", block:"center"});
+      target?.querySelector("input, textarea, select")?.focus({preventScroll:true});
+    }, 100);
+  };
+  const disableAuditRow = row => {
+    if (!window.confirm(`確定停用「${row.name}」？停用後不列入估價及利潤。`)) return;
+    const updates = {"保護工程":updateProtection, "木作工程":updateWood, "櫃體工程":updateCabinet,
+      "水電工程":updatePlumbingExtra, "油漆工程":updatePaintingExtra, "地板工程":updateFloor,
+      "土水工程":updateMasonry, "空調工程":updateAirConditioning, "拆除工程":updateDemolition,
+      "清運廢棄物工程":updateCleanup, "清潔工程":updateCleaning};
+    if (row.tradeKey.startsWith("custom-")) {
+      updateCustomRows(row.tradeKey.slice(7), rows => rows.map(item => item.id === row.id ? {...item, enabled:false} : item));
+    } else {
+      updates[row.tradeKey]?.(row.id, {enabled:false});
+    }
+  };
   const summaryText = buildSummaryText();
   const totalRows = [
     ["稅前工程總額", grandTotal],
@@ -2405,6 +2446,28 @@ function App() {
               <button type="button" className="custom-add" onClick={() => setPaymentStages((stages) => [...stages, {id: crypto.randomUUID(), name: "", percent: ""}])}>＋ 新增付款階段</button>
               <Field label="預計完工日"><input type="date" className={fullTextInputClass} value={completionDate} onChange={(e) => setCompletionDate(e.target.value)} /></Field>
               <p role="status">付款比例合計：{Math.round(paymentTotal * 100) / 100}%{paymentLines.length > 0 && Math.abs(paymentTotal - 100) > 0.001 ? "（尚未合計 100%）" : ""}</p>
+            </div>
+          </Card>
+          <Card title="估價除錯">
+            <div className="no-print estimate-audit">
+              <button type="button" className="custom-add" onClick={() => { setAuditRun(true); setAuditKept(new Set()); }}>執行除錯檢查</button>
+              {auditRun && <>
+                <p role="status">待確認 {auditIssues.filter(issue => !auditKept.has(auditKey(issue))).length} 項
+                  {auditKept.size > 0 && <button type="button" onClick={() => setAuditKept(new Set())}>顯示已保留項目</button>}
+                </p>
+                {!auditIssues.length && <p>檢查完成，未發現異常。</p>}
+                {auditIssues.filter(issue => !auditKept.has(auditKey(issue))).map(issue => <div className="audit-issue" key={auditKey(issue)}>
+                  <strong>{auditLabels[issue.kind]}</strong>
+                  {issue.kind === "similar" && <p>品名相同，但工種、空間、單位、數量或單價不同，請人工確認。</p>}
+                  {issue.kind === "number" && <p>{issue.trade}｜{issue.area}</p>}
+                  {issue.rows.map(row => <div className="audit-row" key={row.tradeKey + ":" + row.id}>
+                    <span>{row.trade}｜{row.area}｜{row.name || "未填品名"}｜{row.qty || "未填"} {row.unit}｜NT$ {row.price === "" || row.price == null ? "未填" : money(Number(row.price))}</span>
+                    <button type="button" onClick={() => goToAuditRow(row)}>前往修改</button>
+                    <button type="button" onClick={() => disableAuditRow(row)}>停用此項</button>
+                  </div>)}
+                  <button type="button" onClick={() => setAuditKept(previous => new Set([...previous, auditKey(issue)]))}>保留</button>
+                </div>)}
+              </>}
             </div>
           </Card>
         </section>

@@ -250,12 +250,20 @@
 
   const numberEstimateAreas = (groups, orders = {}) => {
     return groups.map(group => {
-      const used = [...new Set(group.areas.map(area => area.area))];
+      const grouped = new Map();
+      group.areas.forEach(area => {
+        if (!grouped.has(area.area)) grouped.set(area.area, {...area, rows:[], subtotal:{low:0, high:0}});
+        const target = grouped.get(area.area);
+        target.rows.push(...area.rows);
+        target.subtotal.low += Number(area.subtotal?.low || 0);
+        target.subtotal.high += Number(area.subtotal?.high || 0);
+      });
+      const used = [...grouped.keys()];
       const preferred = Array.isArray(orders[group.key]) ? orders[group.key] : [];
       const areas = [...new Set([...preferred, ...used])].filter(area => used.includes(area))
         .map((area, index) => ({area, number:index + 1}));
       const byArea = new Map(areas.map(area => [area.area, {...area, count:0}]));
-      const orderedAreas = preferred.length ? [...group.areas].sort((a, b) => byArea.get(a.area).number - byArea.get(b.area).number) : group.areas;
+      const orderedAreas = areas.map(({area}) => grouped.get(area));
       return {...group, spaceAreas:areas, areas:orderedAreas.map(area => {
         const state = byArea.get(area.area);
         return {...area, number:state.number, rows:area.rows.map(row => ({...row, number:`${state.number}-${++state.count}`}))};

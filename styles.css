@@ -185,6 +185,11 @@ html body.bg-cream { min-height: 100vh; background: var(--shell) !important; col
 .trade-space-picker button[aria-pressed="true"] { background:#444; color:#fff; }
 .trade-space-picker button:disabled:not([aria-pressed="true"]) { opacity:.45; }
 .trade-space-actions { font-size:13px; }
+.estimate-audit { display:grid; gap:10px; }
+.audit-issue { border:1px solid var(--shell); border-radius:6px; padding:10px; background:var(--paper); }
+.audit-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 0; }
+.audit-row span { flex:1 1 260px; }
+.estimate-audit button:not(.custom-add) { border:1px solid var(--shell); border-radius:4px; padding:4px 8px; background:var(--paper); }
 .entry-fields label:has(> .marked-price-fields) > span { display: none; }
 .work-panel .entry-fields { align-items: start !important; }
 

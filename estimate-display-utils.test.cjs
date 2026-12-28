@@ -51,6 +51,26 @@ test("space order can be changed without changing the original list", () => {
   assert.equal(result[1].areas[0].rows[0].number, "1-1");
 });
 
+test("quote keeps repeated spaces contiguous in each trade, even without a selected order", () => {
+  const rows = [
+    {id:"a", trade:"水電工程", area:"全室", subtotal:{low:10, high:10}},
+    {id:"b", trade:"水電工程", area:"廚房電器櫃", subtotal:{low:20, high:20}},
+    {id:"c", trade:"水電工程", area:"全室", subtotal:{low:30, high:30}},
+    {id:"d", trade:"水電工程", area:"客廳", subtotal:{low:40, high:40}},
+    {id:"e", trade:"水電工程", area:"全室", subtotal:{low:50, high:50}}
+  ];
+  const groups = groupEstimateRowsByEditorOrder(rows, [{key:"水電工程", trade:"水電工程", rows}]);
+  const [result] = numberEstimateAreas(groups);
+  assert.deepEqual(result.areas.map(area => area.area), ["全室", "廚房電器櫃", "客廳"]);
+  assert.deepEqual(result.areas.flatMap(area => area.rows.map(row => [row.id, row.number])),
+    [["a","1-1"], ["c","1-2"], ["e","1-3"], ["b","2-1"], ["d","3-1"]]);
+  assert.equal(result.areas[0].subtotal.high, 90);
+  assert.equal(result.subtotal.high, 150);
+  const [reordered] = numberEstimateAreas(groups, {"水電工程":["客廳", "全室", "廚房電器櫃"]});
+  assert.deepEqual(reordered.areas.map(area => area.area), ["客廳", "全室", "廚房電器櫃"]);
+  assert.deepEqual(reordered.areas[1].rows.map(row => row.id), ["a", "c", "e"]);
+});
+
 test("estimate follows editor order without regrouping repeated names or areas", () => {
   const rows = [
     {id:"b", trade:"木作工程", area:"客廳", name:"天花", subtotal:{low:2, high:2}},
