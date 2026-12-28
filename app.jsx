@@ -327,6 +327,19 @@ function ItemEnabledToggle({ enabled, onChange, onDelete, children }) {
 }
 
 const WorkspaceContext = React.createContext("基本資料");
+const VendorQuoteContext = React.createContext(null);
+const vendorTradeKeys = {"保護工程":"protection", "木作工程":"wood", "櫃體工程":"cabinet", "水電工程":"plumbing", "油漆工程":"painting", "地板工程":"flooring", "土水工程":"masonry", "空調工程":"air", "拆除工程":"demolition", "清運廢棄物工程":"cleanup", "清潔工程":"cleaning"};
+
+function VendorQuoteControl({tradeKey}) {
+  const context = React.useContext(VendorQuoteContext);
+  if (!context || !tradeKey) return null;
+  const row = context.rows.find(item => item.key === tradeKey);
+  return <div className="vendor-quote no-print">
+    <label>實際廠商報價 <input type="number" min="0" step="1" placeholder="未填則依原成本" value={context.quotes[tradeKey] ?? ""}
+      onChange={event => context.setQuote(tradeKey, event.target.value)} /></label>
+    {row?.hasVendorQuote && <span>校正後利潤 <b>NT$ {money(row.profit)}</b></span>}
+  </div>;
+}
 const workSections = ["基本資料", "需要估價的區域", "保護工程", "木作工程估價", "櫃體工程估價", "水電工程估價", "油漆工程估價", "地板工程", "土水工程估價", "空調工程估價", "拆除工程", "清運廢棄物工程", "清潔工程", "自訂工程", "付款方式"];
 
 const inquiryHeaders = ["編號", "施工區域", "項目", "數量", "單位", "單價", "廠商備註"];
@@ -526,6 +539,7 @@ function Card({ title, children, defaultOpen = true, onInquiry, markupPercent, o
           </label>
           <div className="text-sm">原小計 <b>NT$ {moneyRange(originalSubtotal)}</b><span className="px-3">→</span>加價後 <b className="text-base">NT$ {moneyRange(markedSubtotal)}</b></div>
         </div>}
+        {onMarkupChange && <VendorQuoteControl tradeKey={vendorTradeKeys[title.replace(/估價$/, "")]} />}
         {onInquiry && <div className="no-print mb-3 flex flex-wrap justify-end gap-2">
           <InquiryButtons onInquiry={onInquiry} />
         </div>}
@@ -564,6 +578,8 @@ function App() {
   const [quickAddArea, setQuickAddArea] = React.useState("");
   const [customTrades, setCustomTrades] = useDraftState("customTrades", []);
   const [tradeMarkup, setTradeMarkup] = useDraftState("tradeMarkup", {});
+  const [vendorQuotes, setVendorQuotes] = useDraftState("vendorQuotes", {});
+  const setVendorQuote = (key, value) => setVendorQuotes(current => ({...current, [key]:value}));
   const setTradeMarkupValue = (trade, value) => { setTradeMarkup(current => ({...current, [trade]: value})); setShowResult(false); };
   const applyTradeMarkup = (rows, trade) => {
     const factor = 1 + Math.max(0, Number(tradeMarkup[trade]) || 0) / 100;
@@ -779,10 +795,10 @@ function App() {
       ["masonry", "土水工程", masonryBaseTotals], ["air", "空調工程", airConditioningBaseTotals],
       ["demolition", "拆除工程", demolitionBaseTotals], ["cleanup", "清運廢棄物工程", cleanupBaseTotals],
       ["cleaning", "清潔工程", cleaningBaseTotals]
-    ].map(([key, name, rows]) => ({key, name, subtotal:rawTradeSubtotal(rows), percent:tradeMarkup[key]})),
+    ].map(([key, name, rows]) => ({key, name, subtotal:rawTradeSubtotal(rows), markedSubtotal:rawTradeSubtotal(applyTradeMarkup(rows, key)), percent:tradeMarkup[key]})),
     ...customTotals.map(trade => ({key:`custom-${trade.id}`, name:trade.name || "自訂工程",
-      subtotal:trade.baseSubtotal, percent:tradeMarkup[`custom-${trade.id}`]}))
-  ], managementTotal);
+      subtotal:trade.baseSubtotal, markedSubtotal:trade.subtotal, percent:tradeMarkup[`custom-${trade.id}`]}))
+  ], managementTotal, vendorQuotes);
   const managementLabel = Number.isInteger(Number(managementPercent)) ? `監管費（${Number(managementPercent)}%）` : "監管費";
   const finalTotal = [grandTotal, invoiceTotal, managementTotal].reduce(addPair, pair());
   const customerContract = (now = new Date()) => buildContractDocument({
@@ -1734,6 +1750,7 @@ function App() {
   };
 
   return (
+    <VendorQuoteContext.Provider value={{quotes:vendorQuotes, setQuote:setVendorQuote, rows:internalProfit.rows}}>
     <WorkspaceContext.Provider value={activeSection}>
     <main className="trial-workspace mx-auto w-full max-w-[1680px] px-4 py-4 pb-28 sm:px-6 xl:px-8">
       <header className="mb-6 rounded-lg border border-coffee/15 bg-creamSoft/90 p-5 shadow-xl shadow-coffee/10 md:p-8">
@@ -2302,6 +2319,7 @@ function App() {
                 </label>
                 <div className="text-sm">原小計 <b>NT$ {moneyRange(trade.baseSubtotal)}</b><span className="px-3">→</span>加價後 <b className="text-base">NT$ {moneyRange(trade.subtotal)}</b></div>
               </div>
+              <VendorQuoteControl tradeKey={`custom-${trade.id}`} />
               <div className="custom-heading">
                 <Field label="工種名稱"><input className={fullTextInputClass} placeholder="例如：玻璃工程" value={trade.name} onChange={(e) => updateCustomTrade(trade.id, {name: e.target.value})} /></Field>
                 <strong>小計 NT$ {moneyRange(trade.subtotal)}</strong>
@@ -2366,15 +2384,18 @@ function App() {
                 <input className={numberInputClass} type="number" min="0" value={managementPercent} placeholder="選填" onChange={(e) => { setManagementPercent(e.target.value); setShowResult(false); }} />
               </Field>
               <section className="internal-profit no-print" aria-label="內部利潤試算">
-                <div className="profit-line"><span>各工種加價合計</span><b>NT$ {money(internalProfit.markup)}</b></div>
+                <div className="profit-line"><span>{internalProfit.rows.some(row => row.hasVendorQuote) ? "各工種利潤合計" : "各工種加價合計"}</span><b>NT$ {money(internalProfit.tradeProfit)}</b></div>
                 <div className="profit-line"><span>監管費</span><b>NT$ {money(internalProfit.management)}</b></div>
                 <div className="profit-total"><span>我的預估利潤</span><strong>NT$ {money(internalProfit.total)}</strong></div>
                 <details>
                   <summary>各工種加價明細</summary>
                   {internalProfit.rows.length ? <div className="profit-breakdown">
                     {internalProfit.rows.map(row => <div key={row.key}>
-                      <b>{row.name}</b><span>成本 NT$ {money(row.cost)} × {row.percent}%</span>
-                      <strong>加價 NT$ {money(row.markup)}</strong>
+                      <b>{row.name}</b>{row.hasVendorQuote ? <>
+                        <span>對客金額 NT$ {money(row.sale)} − 廠商報價 NT$ {money(row.vendorQuote)}</span>
+                        <strong>校正後利潤 NT$ {money(row.profit)}</strong>
+                      </> : <><span>成本 NT$ {money(row.cost)} × {row.percent}%</span>
+                        <strong>加價 NT$ {money(row.markup)}</strong></>}
                     </div>)}
                   </div> : <p>尚無計價項目</p>}
                 </details>
@@ -2578,6 +2599,7 @@ function App() {
       </div>}
     </main>
     </WorkspaceContext.Provider>
+    </VendorQuoteContext.Provider>
   );
 }
 

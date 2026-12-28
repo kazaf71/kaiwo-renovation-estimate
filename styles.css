@@ -125,6 +125,9 @@ html body.bg-cream { min-height: 100vh; background: var(--shell) !important; col
 .profit-breakdown { display:grid; gap:8px; margin-top:8px; }
 .profit-breakdown > div { display:grid; gap:2px; border-top:1px solid var(--shell); padding-top:6px; }
 .profit-breakdown span { font-size:12px; }
+.vendor-quote { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; margin-bottom:12px; font-size:14px; }
+.vendor-quote label, .vendor-quote span { display:flex; align-items:center; gap:8px; font-weight:700; }
+.vendor-quote input { width:150px; min-width:0; padding:7px 9px; border:1px solid var(--shell); border-radius:4px; }
 
 .custom-add {
   margin: 8px 0; padding: 8px 12px; border: 1px solid var(--ink);
