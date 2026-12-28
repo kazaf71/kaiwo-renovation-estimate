@@ -6,6 +6,8 @@
   const isItemEnabled = (row) => row?.enabled !== false;
   const enabledRows = (rows) => rows.filter(isItemEnabled);
   const enabledSubtotal = (row, subtotal, emptySubtotal) => isItemEnabled(row) ? subtotal : emptySubtotal;
+  const updateStoredTradeRows = (trades, id, update) => trades.map(trade =>
+    trade.id === id ? {...trade, rows:update(trade.rows)} : trade);
   const mergeImportedDraft = (currentDraft, importedDraft) => {
     const merged = { ...currentDraft, ...importedDraft };
     const perEstimate = {customerName:"", customerPhone:"", contractTotalOverride:"", contractOverrides:{},
@@ -16,5 +18,5 @@
     if (!Object.hasOwn(importedDraft, "cleanupEnabled")) merged.cleanupEnabled = true;
     return merged;
   };
-  return { isItemEnabled, enabledRows, enabledSubtotal, mergeImportedDraft };
+  return { isItemEnabled, enabledRows, enabledSubtotal, mergeImportedDraft, updateStoredTradeRows };
 });

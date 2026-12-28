@@ -3,7 +3,7 @@ const pricing = JSON.parse(document.querySelector("#pricing-data").textContent);
 const { cleanNote, noteLine } = window.KaiwoNotes;
 const { editableNumber, editableText, editableUnit } = window.KaiwoEditableText;
 const { unitChoices } = window.KaiwoUnits;
-const { isItemEnabled, enabledRows, enabledSubtotal, mergeImportedDraft } = window.KaiwoItemEnabled;
+const { isItemEnabled, enabledRows, enabledSubtotal, mergeImportedDraft, updateStoredTradeRows } = window.KaiwoItemEnabled;
 const { migrateFloorRows, updateFloorRow, removeFloorRow } = window.KaiwoFlooringRows;
 const { areaChoices, moveItemToArea, visibleTradeAreas, migrateProtectionRows, updateProtectionRow, removeProtectionRow } = window.KaiwoAreas;
 const {
@@ -588,6 +588,10 @@ function App() {
   const rawTradeSubtotal = rows => rows.reduce((sum, row) => addPair(sum, row.subtotal), pair());
   const updateCustomTrade = (id, patch) => {
     setCustomTrades((trades) => trades.map((trade) => trade.id === id ? {...trade, ...patch} : trade));
+    setShowResult(false);
+  };
+  const updateCustomRows = (id, update) => {
+    setCustomTrades(trades => updateStoredTradeRows(trades, id, update));
     setShowResult(false);
   };
   const customTotals = customTrades.map((trade) => {
@@ -2327,10 +2331,10 @@ function App() {
                 <button type="button" title="刪除工種" aria-label="刪除工種" onClick={() => { if (window.confirm("確定刪除此工種及全部項目？")) { setCustomTrades((trades) => trades.filter((item) => item.id !== trade.id)); setShowResult(false); } }}>×</button>
               </div>
               <div className="grid gap-3">{trade.rows.map(row => {
-                const patchRow = patch => updateCustomTrade(trade.id, {rows: trade.rows.map(item => item.id === row.id ? {...item, ...patch} : item)});
+                const patchRow = patch => updateCustomRows(trade.id, rows => rows.map(item => item.id === row.id ? {...item, ...patch} : item));
                 const subtotal = enabledSubtotal(row, actualPricedPair(row.qty, row.price), pair());
                 return <div key={row.id} data-estimate-item-id={row.id} data-quick-add-area={row.area} className={`rounded-lg border border-coffee/10 bg-white p-4 ${isItemEnabled(row) ? "" : "item-paused"}`}>
-                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={enabled => patchRow({enabled})} onDelete={() => { if (window.confirm("確定刪除此項目？")) updateCustomTrade(trade.id, {rows: trade.rows.filter(item => item.id !== row.id)}); }} />
+                  <ItemEnabledToggle enabled={isItemEnabled(row)} onChange={enabled => patchRow({enabled})} onDelete={() => { if (window.confirm("確定刪除此項目？")) updateCustomRows(trade.id, rows => rows.filter(item => item.id !== row.id)); }} />
                   <div className="entry-fields">
                     <AreaSelect value={row.area} selectedAreas={selectedAreas} allAreas={allAreas} includeWhole allowCustom onChange={area => patchRow({area})} />
                     <Field label="項目文字"><input className={fullTextInputClass} value={row.name} onChange={e => patchRow({name:e.target.value})} /></Field>
@@ -2343,7 +2347,7 @@ function App() {
                   <TradeItemFooter row={{...row, subtotal}} onNote={note => patchRow({note})} />
                 </div>;
               })}</div>
-              <button className="custom-add" type="button" onClick={() => { const id = crypto.randomUUID(); updateCustomTrade(trade.id, {rows: [...trade.rows, {id, enabled: true, name: '', area: '全室', qty: 1, unit: '式', price: '', note: ''}]}); focusNewItem(id); }}>＋ 新增單項（直接計價）</button>
+              <button className="custom-add" type="button" onClick={() => { const id = crypto.randomUUID(); updateCustomRows(trade.id, rows => [...rows, {id, enabled: true, name: '', area: '全室', qty: 1, unit: '式', price: '', note: ''}]); focusNewItem(id); }}>＋ 新增單項（直接計價）</button>
             </section>)}
           </Card>
           <Card title="付款方式">
