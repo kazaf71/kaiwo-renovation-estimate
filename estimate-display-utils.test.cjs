@@ -16,12 +16,29 @@ const {
   formatEstimateItemName,
   formatProjectLocation,
   groupEstimateRowsByTradeAndArea,
+  groupEstimateRowsByEditorOrder,
   groupEstimateRowsByArea,
   isPricedItem,
   sortEstimateRowsByArea,
   toEstimateDetailCells,
   toComparisonSafeRow
 } = require("./estimate-display-utils.js");
+
+test("estimate follows editor order without regrouping repeated names or areas", () => {
+  const rows = [
+    {id:"b", trade:"木作工程", area:"客廳", name:"天花", subtotal:{low:2, high:2}},
+    {id:"c", trade:"木作工程", area:"主臥室", name:"天花", subtotal:{low:3, high:3}},
+    {id:"a", trade:"木作工程", area:"主臥室", name:"窗簾盒", subtotal:{low:1, high:1}},
+    {id:"d", trade:"木作工程", tradeKey:"custom-1", area:"客廳", name:"天花", subtotal:{low:4, high:4}}
+  ];
+  const groups = groupEstimateRowsByEditorOrder(rows, [
+    {key:"木作工程", trade:"木作工程", rows:[{id:"a"}, {id:"b"}, {id:"c"}]},
+    {key:"custom-1", trade:"木作工程", rows:[{id:"d"}]}
+  ]);
+  assert.deepEqual(groups.map(group => group.areas.flatMap(area => area.rows.map(row => row.id))), [["a", "b", "c"], ["d"]]);
+  assert.deepEqual(groups[0].areas.map(area => area.area), ["主臥室", "客廳", "主臥室"]);
+  assert.equal(groups[0].subtotal.high, 6);
+});
 
 test("estimate metadata pairs the engineer and customer fields without changing phone text", () => {
   const info = buildEstimateBasicInfo({projectName: " 測試案 ", projectLocation: "三重", customerName: " 陳小姐 ", customerPhone: " 02-0123-4567 分機 9 "});

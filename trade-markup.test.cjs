@@ -46,9 +46,9 @@ test("trade price editors show the editable original rate beside the marked rate
   assert.equal((app.match(/<MarkedUnitPriceInput /g) || []).length, 12);
 });
 
-test("estimate details and inquiry ordering use marked custom trade values", () => {
+test("estimate details and editor ordering use marked custom trade values", () => {
   assert.match(app, /const rawEstimateRows = \[[\s\S]*?customTotals\.flatMap\(\(trade\) => trade\.rows\.map[\s\S]*?unitPriceValue: row\.price[\s\S]*?subtotal: row\.subtotal/);
-  assert.match(app, /customTotals\.flatMap\(trade => inquiryItems\(trade\.rows/);
+  assert.match(app, /editorGroups\.push\(\.\.\.customTotals\.map\(trade =>[\s\S]*?rows:trade\.rows/);
 });
 
 test("custom trades get an independent markup control", () => {

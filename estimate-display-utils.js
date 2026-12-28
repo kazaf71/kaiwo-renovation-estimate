@@ -205,6 +205,49 @@
       });
   };
 
+  const groupEstimateRowsByEditorOrder = (rows, editorGroups) => {
+    const remaining = new Map();
+    rows.forEach(row => {
+      const key = row.tradeKey || row.trade;
+      if (!remaining.has(key)) remaining.set(key, []);
+      remaining.get(key).push(row);
+    });
+    const groups = [];
+    const appendGroup = (key, trade, ordered) => {
+      if (!ordered.length) return;
+      const areas = [];
+      ordered.forEach(row => {
+        const area = String(row.area || "未填區域").trim() || "未填區域";
+        let group = areas[areas.length - 1];
+        if (!group || group.area !== area) {
+          group = {area, rows:[], subtotal:{low:0, high:0}};
+          areas.push(group);
+        }
+        group.rows.push(row);
+        group.subtotal.low += Number(row.subtotal?.low || 0);
+        group.subtotal.high += Number(row.subtotal?.high || 0);
+      });
+      const subtotal = areas.reduce((sum, area) => ({low:sum.low + area.subtotal.low, high:sum.high + area.subtotal.high}), {low:0, high:0});
+      groups.push({key, trade, areas, subtotal});
+    };
+    editorGroups.forEach(({key, trade, rows: editorRows}) => {
+      const pending = remaining.get(key) || [];
+      const byId = new Map(pending.map(row => [row.id, row]));
+      const ordered = [];
+      editorRows.forEach(row => {
+        if (byId.has(row.id)) {
+          ordered.push(byId.get(row.id));
+          byId.delete(row.id);
+        }
+      });
+      ordered.push(...byId.values());
+      appendGroup(key, trade, ordered);
+      remaining.delete(key);
+    });
+    remaining.forEach((pending, key) => appendGroup(key, pending[0].trade, pending));
+    return groups;
+  };
+
   const formatEstimateItemName = (area, name) => `${area}｜${name}`;
 
   const toEstimateDetailCells = (row, subtotalText) => {
@@ -241,6 +284,7 @@
     formatEstimateItemName,
     formatProjectLocation,
     groupEstimateRowsByTradeAndArea,
+    groupEstimateRowsByEditorOrder,
     groupEstimateRowsByArea,
     isPricedItem,
     sortEstimateRowsByArea,
