@@ -17,12 +17,39 @@ const {
   formatProjectLocation,
   groupEstimateRowsByTradeAndArea,
   groupEstimateRowsByEditorOrder,
+  numberEstimateAreas,
+  formatNumberedEstimateItem,
+  moveSpaceNumber,
   groupEstimateRowsByArea,
   isPricedItem,
   sortEstimateRowsByArea,
   toEstimateDetailCells,
   toComparisonSafeRow
 } = require("./estimate-display-utils.js");
+
+test("each trade numbers its own spaces and items independently", () => {
+  const groups = [
+    {trade:"木作", areas:[{area:"客廳", rows:[{name:"天花"}, {name:"窗簾盒"}]}]},
+    {trade:"櫃體", areas:[{area:"廚房", rows:[{name:"廚房吊櫃"}]}, {area:"客廳", rows:[{name:"電視櫃"}]}]}
+  ];
+  const numbered = numberEstimateAreas(groups);
+  assert.deepEqual(numbered[0].spaceAreas, [{area:"客廳", number:1}]);
+  assert.deepEqual(numbered[1].spaceAreas, [{area:"廚房", number:1}, {area:"客廳", number:2}]);
+  assert.deepEqual(numbered.flatMap(group => group.areas.flatMap(area => area.rows.map(row => row.number))), ["1-1", "1-2", "1-1", "2-1"]);
+  assert.equal(formatNumberedEstimateItem(numbered[1].areas[0], numbered[1].areas[0].rows[0]), "1-1｜廚房｜廚房吊櫃");
+});
+
+test("space order can be changed without changing the original list", () => {
+  const original = ["客廳", "廚房", "主臥室"];
+  const reordered = moveSpaceNumber(original, 1, -1);
+  assert.deepEqual(reordered, ["廚房", "客廳", "主臥室"]);
+  assert.deepEqual(original, ["客廳", "廚房", "主臥室"]);
+  assert.deepEqual(moveSpaceNumber(original, 0, -1), original);
+  const result = numberEstimateAreas([{key:"木作", areas:[{area:"客廳", rows:[{}]}, {area:"廚房", rows:[{}]}]}, {key:"櫃體", areas:[{area:"客廳", rows:[{}]}]}], {"木作":reordered});
+  assert.deepEqual(result[0].areas.map(area => area.rows[0].number), ["1-1", "2-1"]);
+  assert.deepEqual(result[0].areas.map(area => area.area), ["廚房", "客廳"]);
+  assert.equal(result[1].areas[0].rows[0].number, "1-1");
+});
 
 test("estimate follows editor order without regrouping repeated names or areas", () => {
   const rows = [

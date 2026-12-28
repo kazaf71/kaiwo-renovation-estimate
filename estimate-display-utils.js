@@ -248,6 +248,31 @@
     return groups;
   };
 
+  const numberEstimateAreas = (groups, orders = {}) => {
+    return groups.map(group => {
+      const used = [...new Set(group.areas.map(area => area.area))];
+      const preferred = Array.isArray(orders[group.key]) ? orders[group.key] : [];
+      const areas = [...new Set([...preferred, ...used])].filter(area => used.includes(area))
+        .map((area, index) => ({area, number:index + 1}));
+      const byArea = new Map(areas.map(area => [area.area, {...area, count:0}]));
+      const orderedAreas = preferred.length ? [...group.areas].sort((a, b) => byArea.get(a.area).number - byArea.get(b.area).number) : group.areas;
+      return {...group, spaceAreas:areas, areas:orderedAreas.map(area => {
+        const state = byArea.get(area.area);
+        return {...area, number:state.number, rows:area.rows.map(row => ({...row, number:`${state.number}-${++state.count}`}))};
+      })};
+    });
+  };
+
+  const formatNumberedEstimateItem = (area, row) => `${row.number}｜${area.area}｜${row.name}`;
+
+  const moveSpaceNumber = (areas, index, direction) => {
+    const target = index + direction;
+    if (index < 0 || index >= areas.length || target < 0 || target >= areas.length) return areas;
+    const next = [...areas];
+    [next[index], next[target]] = [next[target], next[index]];
+    return next;
+  };
+
   const formatEstimateItemName = (area, name) => `${area}｜${name}`;
 
   const toEstimateDetailCells = (row, subtotalText) => {
@@ -285,6 +310,9 @@
     formatProjectLocation,
     groupEstimateRowsByTradeAndArea,
     groupEstimateRowsByEditorOrder,
+    numberEstimateAreas,
+    formatNumberedEstimateItem,
+    moveSpaceNumber,
     groupEstimateRowsByArea,
     isPricedItem,
     sortEstimateRowsByArea,

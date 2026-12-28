@@ -22,7 +22,8 @@ const {
   linkedPaintQuantity,
   formatCabinetQuantity,
   formatCabinetRowQuantity,
-  formatEstimateItemName,
+  formatNumberedEstimateItem,
+  numberEstimateAreas,
   buildEstimateBasicInfo,
   buildEstimateHeaderRows,
   groupEstimateRowsByEditorOrder,
@@ -527,6 +528,37 @@ function InquiryButtons({onInquiry}) {
     onClick={() => onInquiry(format)}>匯出詢價表（{format}）</button>)}</>;
 }
 
+const TradeSpaceContext = React.createContext(null);
+
+function TradeSpacePicker({ tradeKey }) {
+  const context = React.useContext(TradeSpaceContext);
+  const [picked, setPicked] = React.useState([]);
+  const spaces = context?.spaces[tradeKey] || [];
+  if (!spaces.length) return null;
+  const order = context.orders[tradeKey] || [];
+  const update = next => {
+    setPicked(next);
+    context.setOrders(previous => ({...previous, [tradeKey]:next}));
+  };
+  return <div className="no-print trade-space-picker">
+    <strong>本工種空間順序</strong>
+    <div className="trade-space-buttons">{spaces.map(area => {
+      const index = order.indexOf(area);
+      return <button type="button" key={area} aria-pressed={index >= 0}
+        disabled={picked.includes(area)} onClick={() => update([...picked, area])}>
+        {index >= 0 ? `${index + 1} ${area}` : area}
+      </button>;
+    })}</div>
+    <div className="trade-space-actions">
+      <button type="button" disabled={!picked.length} onClick={() => update(picked.slice(0, -1))}>上一步</button>
+      <button type="button" onClick={() => {
+        if (picked.length) { setPicked([]); }
+        else { context.setOrders(previous => ({...previous, [tradeKey]:[]})); }
+      }}>{picked.length ? "重新點選" : "恢復預設"}</button>
+    </div>
+  </div>;
+}
+
 function Card({ title, children, defaultOpen = true, onInquiry, markupPercent, onMarkupChange, originalSubtotal, markedSubtotal }) {
   const active = React.useContext(WorkspaceContext);
   return (
@@ -536,6 +568,7 @@ function Card({ title, children, defaultOpen = true, onInquiry, markupPercent, o
         <span className="rounded-md bg-wood/35 px-2.5 py-1 text-xs font-bold text-coffee">展開／收合</span>
       </summary>
       <div className="border-t border-coffee/10 p-4">
+        {onMarkupChange && <TradeSpacePicker tradeKey={title.replace(/估價$/, "")} />}
         {onMarkupChange && <div className="no-print mb-4 flex flex-wrap items-end justify-between gap-3 rounded-md border border-coffee/15 bg-white px-4 py-3">
           <strong className="text-sm">本工種加價</strong>
           <label className="flex items-center gap-2 text-sm font-bold">加價比例
@@ -612,6 +645,7 @@ function App() {
   const basicInfo = React.useMemo(() => buildEstimateBasicInfo({projectName, projectLocation, customerName, customerPhone}),
     [projectName, projectLocation, customerName, customerPhone]);
   const [selectedAreas, setSelectedAreas] = useDraftState("selectedAreas", ["全室"]);
+  const [tradeSpaceOrders, setTradeSpaceOrders] = useDraftState("tradeSpaceOrders", {});
   const [customAreas, setCustomAreas] = useDraftState("customAreas", []);
   const [hiddenTradeAreas, setHiddenTradeAreas] = useDraftState("hiddenTradeAreas", {});
   const hideTradeArea = (trade, area) => setHiddenTradeAreas(current => ({...current, [trade]: [...new Set([...(current[trade] || []), area])]}));
@@ -1127,7 +1161,7 @@ function App() {
       ``,
       ...estimateTradeGroups.flatMap(group => [
         `${group.trade}：NT$ ${moneyRange(group.subtotal)}`,
-        ...group.areas.flatMap(area => area.rows.map(row => `  - ${area.area}｜${row.name} × ${row.qty}${row.unit} × ${row.unitPrice}：NT$ ${moneyRange(row.subtotal)}`))
+        ...group.areas.flatMap(area => area.rows.map(row => `  - ${formatNumberedEstimateItem(area, row)} × ${row.qty}${row.unit} × ${row.unitPrice}：NT$ ${moneyRange(row.subtotal)}`))
       ]),
       ...(estimateNoteText ? [`項目備註：`, estimateNoteText, ``] : []),
       `稅前工程總額：NT$ ${moneyRange(grandTotal)}`,
@@ -1310,7 +1344,20 @@ function App() {
     ["清潔工程", cleaningTotals]
   ].map(([trade, rows]) => ({key:trade, trade, rows}));
   editorGroups.push(...customTotals.map(trade => ({key:`custom-${trade.id}`, trade:trade.name.trim() || "自訂工程", rows:trade.rows})));
-  const estimateTradeGroups = groupEstimateRowsByEditorOrder(estimateRows, editorGroups);
+  const orderedEstimateGroups = groupEstimateRowsByEditorOrder(estimateRows, editorGroups);
+  const estimateTradeGroups = numberEstimateAreas(orderedEstimateGroups, tradeSpaceOrders);
+  const spaceRows = {
+    "保護工程":protectionTotals, "木作工程":woodTotals, "櫃體工程":cabinetTotals,
+    "水電工程":plumbingExtraTotals, "油漆工程":paintingExtraTotals, "地板工程":flooringTotals,
+    "土水工程":masonryTotals, "空調工程":airConditioningTotals, "拆除工程":demolitionTotals,
+    "清運廢棄物工程":cleanupTotals, "清潔工程":cleaningTotals,
+    ...Object.fromEntries(customTotals.map(trade => [`custom-${trade.id}`, trade.rows]))
+  };
+  const tradeSpaces = Object.fromEntries(Object.entries(spaceRows).map(([key, rows]) => {
+    const areas = key === "木作工程" ? tradeAreas("wood", rows) :
+      key === "櫃體工程" ? tradeAreas("cabinet", rows) : selectedAreas;
+    return [key, [...new Set([...areas, ...rows.map(row => String(row.area || "").trim()).filter(Boolean)])]];
+  }));
   const summaryText = buildSummaryText();
   const totalRows = [
     ["稅前工程總額", grandTotal],
@@ -1381,7 +1428,7 @@ function App() {
       tableRows.push(odsCellsRow([{ value: tradeGroup.trade, span: 6, style: "section" }]));
       tradeGroup.areas.forEach((areaGroup) => {
         areaGroup.rows.forEach((row) => {
-          const item = { ...row, name: formatEstimateItemName(areaGroup.area, row.name) };
+          const item = { ...row, name: formatNumberedEstimateItem(areaGroup, row) };
           const cells = toEstimateDetailCells(item, `NT$ ${moneyRange(row.subtotal)}`);
           tableRows.push(odsCellsRow([
             { value: cells[0], style: "bodyItem" },
@@ -1523,7 +1570,7 @@ function App() {
       rows.push(`<tr>${htmlCell(tradeGroup.trade, "th", 'colspan="6" class="trade-section"')}</tr>`);
       tradeGroup.areas.forEach((areaGroup) => {
         areaGroup.rows.forEach((row) => {
-          const item = { ...row, name: formatEstimateItemName(areaGroup.area, row.name) };
+          const item = { ...row, name: formatNumberedEstimateItem(areaGroup, row) };
           const cells = toEstimateDetailCells(item, `NT$ ${moneyRange(row.subtotal)}`);
           rows.push(`<tr>${cells.map((value, index) => htmlCell(value, "td", index === 5 ? 'class="note item-note-output"' : "")).join("")}</tr>`);
         });
@@ -1601,7 +1648,7 @@ function App() {
           const rows = [`<tr class="trade"><td colspan="6">${xmlEscape(tradeGroup.trade)}</td></tr>`];
           tradeGroup.areas.forEach((areaGroup) => {
             areaGroup.rows.forEach((row) => {
-              const item = { ...row, name: formatEstimateItemName(areaGroup.area, row.name) };
+              const item = { ...row, name: formatNumberedEstimateItem(areaGroup, row) };
               const cells = toEstimateDetailCells(item, `NT$ ${moneyRange(row.subtotal)}`);
               rows.push(`<tr>${cells.map((value, index) => `<td class="${[3, 4].includes(index) ? "amount" : ""}">${xmlEscape(value)}</td>`).join("")}</tr>`);
             });
@@ -1734,7 +1781,7 @@ function App() {
     ...estimateTradeGroups.flatMap((tradeGroup) => [
       tradeGroup.trade,
       ...tradeGroup.areas.flatMap((areaGroup) => areaGroup.rows.map((row) => {
-        const item = { ...row, name: formatEstimateItemName(areaGroup.area, row.name) };
+        const item = { ...row, name: formatNumberedEstimateItem(areaGroup, row) };
         return toEstimateDetailCells(item, `NT$ ${moneyRange(row.subtotal)}`).join("｜");
       })),
       [`${tradeGroup.trade}小計`, "", "", "", `NT$ ${moneyRange(tradeGroup.subtotal)}`, ""].join("｜")
@@ -1750,6 +1797,7 @@ function App() {
   };
 
   return (
+    <TradeSpaceContext.Provider value={{spaces:tradeSpaces, orders:tradeSpaceOrders, setOrders:setTradeSpaceOrders}}>
     <VendorQuoteContext.Provider value={{quotes:vendorQuotes, setQuote:setVendorQuote, rows:internalProfit.rows}}>
     <WorkspaceContext.Provider value={activeSection}>
     <main className="trial-workspace mx-auto w-full max-w-[1680px] px-4 py-4 pb-28 sm:px-6 xl:px-8">
@@ -2312,6 +2360,7 @@ function App() {
             <button className="custom-add" type="button" onClick={() => { const tradeId = crypto.randomUUID(); const rowId = crypto.randomUUID(); setCustomTrades((trades) => [...trades, {id: tradeId, name: "", rows: [{id: rowId, enabled: true, name: "", area: "全室", qty: 1, unit: "式", price: "", note: ""}]}]); focusNewItem(rowId); setShowResult(false); }}>＋ 新增工種</button>
             {!customTrades.length && <p className="custom-empty">尚無自訂工程</p>}
             {customTotals.map((trade) => <section className="custom-trade" key={trade.id}>
+              <TradeSpacePicker tradeKey={`custom-${trade.id}`} />
               <div className="no-print mb-4 flex flex-wrap items-end justify-between gap-3 rounded-md border border-coffee/15 bg-white px-4 py-3">
                 <strong className="text-sm">本工種加價</strong>
                 <label className="flex items-center gap-2 text-sm font-bold">加價比例
@@ -2472,7 +2521,7 @@ function App() {
                     {tradeGroup.areas.flatMap((areaGroup, areaIndex) =>
                       areaGroup.rows.map((row, index) => (
                         <tr key={`${areaIndex}-${index}`}>
-                          <td className="break-words px-3 py-2.5 text-neutral-800">{formatEstimateItemName(areaGroup.area, row.name)}</td>
+                          <td className="break-words px-3 py-2.5 text-neutral-800">{formatNumberedEstimateItem(areaGroup, row)}</td>
                           <td className="px-3 py-2.5 text-right text-stone-700">{row.qty}</td>
                           <td className="px-3 py-2.5 text-stone-700">{row.unit}</td>
                           <td className="px-3 py-2.5 text-right text-stone-700">{row.unitPrice}</td>
@@ -2526,7 +2575,7 @@ function App() {
                         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                           <div>
                             <div className="text-xs font-bold text-stone-500">項目</div>
-                            <div className="mt-1 break-words font-bold text-neutral-800">{formatEstimateItemName(areaGroup.area, row.name)}</div>
+                            <div className="mt-1 break-words font-bold text-neutral-800">{formatNumberedEstimateItem(areaGroup, row)}</div>
                           </div>
                           <div className="text-right">
                             <div className="text-xs font-bold text-stone-500">單項總價</div>
@@ -2600,6 +2649,7 @@ function App() {
     </main>
     </WorkspaceContext.Provider>
     </VendorQuoteContext.Provider>
+    </TradeSpaceContext.Provider>
   );
 }
 

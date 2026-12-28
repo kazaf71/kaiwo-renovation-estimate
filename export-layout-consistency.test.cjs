@@ -13,14 +13,16 @@ const excelExportSource = appSource.slice(
 );
 
 test("ODS export prefixes each item with its area and has only one subtotal per trade", () => {
-  assert.match(odsExportSource, /formatEstimateItemName\(areaGroup\.area, row\.name\)/);
+  assert.match(odsExportSource, /formatNumberedEstimateItem\(areaGroup, row\)/);
+  assert.doesNotMatch(odsExportSource, /estimateSpaceLegend/);
   assert.doesNotMatch(odsExportSource, /施工區域：/);
   assert.doesNotMatch(odsExportSource, /areaGroup\.area\} 小計/);
   assert.equal((odsExportSource.match(/tradeSubtotalLabel/g) || []).length, 2);
 });
 
 test("Excel export prefixes each item with its area and has only one subtotal per trade", () => {
-  assert.match(excelExportSource, /formatEstimateItemName\(areaGroup\.area, row\.name\)/);
+  assert.match(excelExportSource, /formatNumberedEstimateItem\(areaGroup, row\)/);
+  assert.doesNotMatch(excelExportSource, /estimateSpaceLegend/);
   assert.doesNotMatch(excelExportSource, /施工區域：/);
   assert.doesNotMatch(excelExportSource, /areaGroup\.area\} 小計/);
   assert.equal((excelExportSource.match(/trade-subtotal/g) || []).length, 4);
