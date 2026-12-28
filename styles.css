@@ -177,6 +177,8 @@ html body.bg-cream { min-height: 100vh; background: var(--shell) !important; col
 }
 .marked-original, .marked-result { display: grid; gap: 6px; min-width: 0; font-size: 14px; font-weight: 700; color: #44403c; }
 .marked-result strong { display:flex; align-items:center; min-height:42px; padding:8px; border-radius:4px; background:var(--paper); color:#292524; }
+.marked-result input { min-width:0; width:100%; }
+.price-auto-reset { justify-self:start; font-size:12px; font-weight:500; text-decoration:underline; cursor:pointer; }
 .entry-fields label:has(> .marked-price-fields) > span { display: none; }
 .work-panel .entry-fields { align-items: start !important; }
 

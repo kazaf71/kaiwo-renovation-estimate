@@ -5,6 +5,25 @@ const {applyRoundedMarkup} = require("./estimate-display-utils.js");
 const {updateStoredTradeRows, enabledSubtotal} = require("./item-enabled-utils.js");
 const {updateFloorRow} = require("./flooring-rows-utils.js");
 const {updateProtectionRow} = require("./area-utils.js");
+const {calculateInternalProfit} = require("./profit-utils.js");
+
+test("manual prices change item totals and total profit without changing original costs", () => {
+  for (const key of ["wood", "cabinet", "plumbing", "painting", "flooring", "masonry", "air", "demolition", "cleanup", "cleaning", "protection", "custom-1"]) {
+    const original = {qty:3.5, actualUnitPrice:"600", quotedUnitPrice:"800", enabled:true, subtotal:{low:2100, high:2100}};
+    const marked = applyRoundedMarkup(original, 1.15);
+    assert.equal(marked.baseActualUnitPrice, "600");
+    assert.equal(marked.actualUnitPrice, "800");
+    assert.equal(marked.subtotal.high, 2800);
+    const trade = {key, subtotal:original.subtotal, markedSubtotal:marked.subtotal, percent:15,
+      markupAdjustment:marked.subtotal.high - marked.automaticSubtotal};
+    assert.equal(calculateInternalProfit([trade], {high:100}).total, 800);
+    assert.equal(calculateInternalProfit([trade], {high:100}, {[key]:2300}).total, 600);
+    const automatic = applyRoundedMarkup({...original, quotedUnitPrice:undefined}, 1.15);
+    assert.equal(automatic.actualUnitPrice, "690");
+    assert.equal(applyRoundedMarkup({...original, quotedUnitPrice:0}, 1.15).subtotal.high, 0);
+    assert.equal(applyRoundedMarkup({...original, enabled:false}, 1.15).subtotal.high, 0);
+  }
+});
 
 test("editing custom notes never writes marked prices back to stored rows", () => {
   let trades = [{id:"custom", rows:[{id:"row", qty:3.5, price:600, enabled:true, note:""}]}];

@@ -4,10 +4,10 @@
   root.KaiwoProfit = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   function calculateInternalProfit(trades, managementTotal, vendorQuotes = {}) {
-    const rows = trades.map(({key, name, subtotal, markedSubtotal, percent}) => {
+    const rows = trades.map(({key, name, subtotal, markedSubtotal, markupAdjustment, percent}) => {
       const cost = Math.max(0, Number(subtotal?.high) || 0);
       const rate = Math.max(0, Number(percent) || 0);
-      const markup = Math.round(cost * rate / 100);
+      const markup = Math.round(cost * rate / 100) + (Number(markupAdjustment) || 0);
       const input = vendorQuotes?.[key];
       const hasVendorQuote = input !== undefined && input !== null && String(input).trim() !== "" && Number.isFinite(Number(input)) && Number(input) >= 0;
       const vendorQuote = hasVendorQuote ? Number(input) : null;

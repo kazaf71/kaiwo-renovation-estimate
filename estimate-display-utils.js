@@ -23,11 +23,15 @@
       return {...row, subtotal:roundMoneyPair(row.subtotal)};
     }
     const base = Number(original);
-    const rounded = roundQuoteUnitPrice(Math.max(0, base * factor));
+    const automatic = roundQuoteUnitPrice(Math.max(0, base * factor));
+    const override = row.quotedUnitPrice;
+    const hasOverride = override !== undefined && override !== null && override !== "" && Number.isFinite(Number(override)) && Number(override) >= 0;
+    const rounded = hasOverride ? Number(override) : automatic;
     const quantity = Number(row.billableQuantity ?? row.qty ?? 0);
     const amount = row.enabled === false ? 0 : Math.max(0, quantity) * rounded;
     const subtotal = {low:amount, high:amount};
-    return {...row, [key === "price" ? "basePrice" : "baseActualUnitPrice"]:original,
+    const automaticSubtotal = (row.enabled === false ? 0 : Math.max(0, quantity)) * automatic;
+    return {...row, ...(hasOverride ? {automaticSubtotal} : {}), [key === "price" ? "basePrice" : "baseActualUnitPrice"]:original,
       [key]:key === "price" ? rounded : String(rounded), subtotal};
   };
 

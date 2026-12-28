@@ -214,8 +214,9 @@ function Field({ label, children }) {
   );
 }
 
-function MarkedUnitPriceInput({value, originalValue, onChange, className, label = "實際單價"}) {
+function MarkedUnitPriceInput({value, originalValue, override, onOverride, onChange, className, label = "實際單價"}) {
   const hasPrice = value !== undefined && value !== null && value !== "";
+  const manual = override !== undefined && override !== null && override !== "";
   return <div className="marked-price-fields">
     <div className="marked-original">原始實際單價
       <input className={className} type="number" min="0" step="any" aria-label={`${label}（原始）`} value={originalValue ?? ""} placeholder="自行填入"
@@ -223,7 +224,10 @@ function MarkedUnitPriceInput({value, originalValue, onChange, className, label 
     </div>
     <div className="marked-result">
       <span>加價後單價</span>
-      <strong className="text-sm text-coffee">{hasPrice ? `NT$ ${money(Number(value))}` : "未填"}</strong>
+      <input className={className} type="number" min="0" step="1" aria-label="加價後單價（可調整）" disabled={!hasPrice}
+        value={override ?? (hasPrice ? value : "")} placeholder="未填" onChange={event => onOverride(event.target.value)}
+        onBlur={() => { if (override === "") onOverride(undefined); }} />
+      {manual && <button type="button" className="price-auto-reset" onClick={() => onOverride(undefined)}>恢復自動</button>}
     </div>
   </div>;
 }
@@ -799,9 +803,15 @@ function App() {
       ["masonry", "土水工程", masonryBaseTotals], ["air", "空調工程", airConditioningBaseTotals],
       ["demolition", "拆除工程", demolitionBaseTotals], ["cleanup", "清運廢棄物工程", cleanupBaseTotals],
       ["cleaning", "清潔工程", cleaningBaseTotals]
-    ].map(([key, name, rows]) => ({key, name, subtotal:rawTradeSubtotal(rows), markedSubtotal:rawTradeSubtotal(applyTradeMarkup(rows, key)), percent:tradeMarkup[key]})),
+    ].map(([key, name, rows]) => {
+      const marked = applyTradeMarkup(rows, key);
+      const markupAdjustment = marked.reduce((sum, row) => sum + (row.automaticSubtotal === undefined ? 0 : row.subtotal.high - row.automaticSubtotal), 0);
+      return {key, name, subtotal:rawTradeSubtotal(rows), markedSubtotal:rawTradeSubtotal(marked), markupAdjustment, percent:tradeMarkup[key]};
+    }),
     ...customTotals.map(trade => ({key:`custom-${trade.id}`, name:trade.name || "自訂工程",
-      subtotal:trade.baseSubtotal, markedSubtotal:trade.subtotal, percent:tradeMarkup[`custom-${trade.id}`]}))
+      subtotal:trade.baseSubtotal, markedSubtotal:trade.subtotal,
+      markupAdjustment:trade.rows.reduce((sum, row) => sum + (row.automaticSubtotal === undefined ? 0 : row.subtotal.high - row.automaticSubtotal), 0),
+      percent:tradeMarkup[`custom-${trade.id}`]}))
   ], managementTotal, vendorQuotes);
   const managementLabel = Number.isInteger(Number(managementPercent)) ? `監管費（${Number(managementPercent)}%）` : "監管費";
   const finalTotal = [grandTotal, invoiceTotal, managementTotal].reduce(addPair, pair());
@@ -1844,7 +1854,7 @@ function App() {
                     <div className="billing-fields">
                     <Field label="數量"><input className={numberInputClass} type="number" min="0" value={row.qty} onChange={e => updateCleaning(row.id, {qty:editableNumber(e.target.value)})} /></Field>
                     <UnitSelect value={row.unit} onChange={unit => updateCleaning(row.id, {unit})} />
-                    <Field label="實際單價"><MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateCleaning(row.id, {actualUnitPrice:value})} /></Field>
+                    <Field label="實際單價"><MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updateCleaning(row.id, {quotedUnitPrice})} onChange={value => updateCleaning(row.id, {actualUnitPrice:value})} /></Field>
                     </div>
                   </div>
                   <TradeItemFooter row={row} onNote={note => updateCleaning(row.id, {note})} />
@@ -1869,7 +1879,7 @@ function App() {
                     <div className="billing-fields">
                     <Field label="數量"><input className={numberInputClass} type="number" min="0" value={row.qty} onChange={e => updateDemolition(row.id, {qty:editableNumber(e.target.value)})} /></Field>
                     <UnitSelect value={row.unit} onChange={unit => updateDemolition(row.id, {unit})} />
-                    <Field label="實際單價"><MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateDemolition(row.id, {actualUnitPrice:value})} /></Field>
+                    <Field label="實際單價"><MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updateDemolition(row.id, {quotedUnitPrice})} onChange={value => updateDemolition(row.id, {actualUnitPrice:value})} /></Field>
                     </div>
                   </div>
                   <TradeItemFooter row={row} onNote={note => updateDemolition(row.id, {note})} />
@@ -1938,7 +1948,7 @@ function App() {
                               </Field>
                               <UnitSelect value={row.unit} onChange={(unit) => updateCabinet(row.id, { unit, lengthMode:"legacy" })} />
                               <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
-                                <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} label="台尺單價" onChange={value => updateCabinet(row.id, { actualUnitPrice: value })} />
+                                <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updateCabinet(row.id, {quotedUnitPrice})} label="台尺單價" onChange={value => updateCabinet(row.id, { actualUnitPrice: value })} />
                               </Field>
                               </div>
                             </div>
@@ -2003,7 +2013,7 @@ function App() {
                             </Field>
                             <UnitSelect value={row.unit} onChange={(unit) => updateWood(row.id, { unit, lengthMode:"legacy" })} />
                             <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
-                              <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateWood(row.id, { actualUnitPrice: value })} />
+                              <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updateWood(row.id, {quotedUnitPrice})} onChange={value => updateWood(row.id, { actualUnitPrice: value })} />
                             </Field>
                             </div>
                           </div>
@@ -2047,7 +2057,7 @@ function App() {
                     </Field>
                     <UnitSelect className={numberInputPanelClass} value={row.unit} onChange={(unit) => updateFloor(row.id, { unit })} />
                     <Field label="實際單價">
-                      <MarkedUnitPriceInput className={numberInputPanelClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateFloor(row.id, { actualUnitPrice: value })} />
+                      <MarkedUnitPriceInput className={numberInputPanelClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updateFloor(row.id, {quotedUnitPrice})} onChange={value => updateFloor(row.id, { actualUnitPrice: value })} />
                     </Field>
                     </div>
                   </div>
@@ -2095,7 +2105,7 @@ function App() {
                       </Field>
                       <UnitSelect value={row.unit} onChange={(unit) => updateMasonry(row.id, { unit })} />
                       <Field label="實際單價">
-                        <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateMasonry(row.id, { actualUnitPrice: value })} />
+                        <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updateMasonry(row.id, {quotedUnitPrice})} onChange={value => updateMasonry(row.id, { actualUnitPrice: value })} />
                       </Field>
                       </div>
                     </div>
@@ -2128,7 +2138,7 @@ function App() {
                     </Field>
                     <UnitSelect className="rounded-lg border border-coffee/20 px-3 py-2" value={row.unit} onChange={(unit) => updateProtection(row.id, { unit })} />
                     <Field label="實際單價">
-                      <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateProtection(row.id, { actualUnitPrice: value })} />
+                      <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updateProtection(row.id, {quotedUnitPrice})} onChange={value => updateProtection(row.id, { actualUnitPrice: value })} />
                     </Field>
                     </div>
                   </div>
@@ -2159,7 +2169,7 @@ function App() {
                     </Field>
                     <UnitSelect className="rounded-lg border border-coffee/20 px-3 py-2" value={row.unit} onChange={(unit) => updateCleanup(row.id, { unit })} />
                     <Field label="實際單價">
-                      <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateCleanup(row.id, { actualUnitPrice: value })} />
+                      <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updateCleanup(row.id, {quotedUnitPrice})} onChange={value => updateCleanup(row.id, { actualUnitPrice: value })} />
                     </Field>
                     </div>
                 </div>
@@ -2201,7 +2211,7 @@ function App() {
                       </Field>
                       <UnitSelect value={row.unit} onChange={(unit) => updatePlumbingExtra(row.id, { unit })} />
                       <Field label="實際單價">
-                        <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updatePlumbingExtra(row.id, { actualUnitPrice: value })} />
+                        <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updatePlumbingExtra(row.id, {quotedUnitPrice})} onChange={value => updatePlumbingExtra(row.id, { actualUnitPrice: value })} />
                       </Field>
                     </div>
                     <TradeItemFooter row={row} onNote={note => updatePlumbingExtra(row.id, {note})}>
@@ -2251,7 +2261,7 @@ function App() {
                       <UnitSelect value={row.unit} onChange={(unit) => updatePaintingExtra(row.id, { unit, followWoodQuantity:false })} />
                       <Field label={["cm", "feet"].includes(row.lengthMode) ? "實際單價（元／台尺）" : "實際單價"}>
                         <div className="grid gap-1">
-                          <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updatePaintingExtra(row.id, { actualUnitPrice: value })} />
+                          <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updatePaintingExtra(row.id, {quotedUnitPrice})} onChange={value => updatePaintingExtra(row.id, { actualUnitPrice: value })} />
                         </div>
                       </Field>
                     </div>
@@ -2301,7 +2311,7 @@ function App() {
                       </Field>
                       <UnitSelect value={row.unit} onChange={(unit) => updateAirConditioning(row.id, { unit })} />
                       <Field label="實際單價">
-                        <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} onChange={value => updateAirConditioning(row.id, { actualUnitPrice: value })} />
+                        <MarkedUnitPriceInput className={numberInputClass} value={row.actualUnitPrice} originalValue={row.baseActualUnitPrice ?? row.actualUnitPrice} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => updateAirConditioning(row.id, {quotedUnitPrice})} onChange={value => updateAirConditioning(row.id, { actualUnitPrice: value })} />
                       </Field>
                     </div>
                     <TradeItemFooter row={row} onNote={note => updateAirConditioning(row.id, {note})}>
@@ -2341,7 +2351,7 @@ function App() {
                     <div className="billing-fields">
                       <Field label="數量"><input className={numberInputClass} type="number" min="0" step="any" value={row.qty} onChange={e => patchRow({qty:editableNumber(e.target.value)})} /></Field>
                       <UnitSelect value={row.unit} onChange={unit => patchRow({unit})} />
-                      <Field label="實際單價"><MarkedUnitPriceInput className={numberInputClass} value={row.price} originalValue={row.basePrice ?? row.price} onChange={price => patchRow({price: price === "" ? "" : Math.max(0, Number(price))})} /></Field>
+                      <Field label="實際單價"><MarkedUnitPriceInput className={numberInputClass} value={row.price} originalValue={row.basePrice ?? row.price} override={row.quotedUnitPrice} onOverride={quotedUnitPrice => patchRow({quotedUnitPrice})} onChange={price => patchRow({price: price === "" ? "" : Math.max(0, Number(price))})} /></Field>
                     </div>
                   </div>
                   <TradeItemFooter row={{...row, subtotal}} onNote={note => patchRow({note})} />
