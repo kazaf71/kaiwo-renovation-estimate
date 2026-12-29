@@ -1735,26 +1735,26 @@ function App() {
 
         sheet.innerHTML = `
           <style>
-            .pdf-head { border-bottom: 3px solid #3f3f3f; padding-bottom: 14px; }
+            .pdf-head { border-bottom: 3px solid #403c34; padding-bottom: 14px; }
             .continuation-head { border-bottom: 2px solid #555; padding-bottom: 10px; display: flex; align-items: baseline; justify-content: space-between; gap: 20px; }
             .continuation-head h1 { margin: 0; font-size: 15px; font-weight: 900; color: #171717; }
             .pdf-brand { font-size: 13px; font-weight: 700; color: #555; }
             .pdf-title { margin: 5px 0 0; font-size: 25px; font-weight: 900; color: #171717; }
             .pdf-meta { width: 100%; margin: 14px 0; border-collapse: collapse; table-layout: fixed; }
-            .pdf-meta th, .pdf-meta td { border: 1px solid #bdbdbd; padding: 7px 8px; font-size: 11px; text-align: left; word-break: break-word; }
-            .pdf-meta th { width: 96px; background: #e4e4e4; color: #222; }
+            .pdf-meta th, .pdf-meta td { border: 1px solid #bdb9af; padding: 7px 8px; font-size: 11px; text-align: left; word-break: break-word; }
+            .pdf-meta th { width: 96px; background: #e4e0d6; color: #302d26; }
             .pdf-page-label { float: right; color: #666; font-size: 10px; }
             .detail { width: 100%; border-collapse: collapse; table-layout: fixed; }
-            .detail th, .detail td { border: 1px solid #b8b8b8; padding: 6px; font-size: 10px; line-height: 1.35; vertical-align: top; word-break: break-word; }
-            .detail thead th { background: #3f3f3f; color: #fff; text-align: left; }
-            .detail .trade td { background: #d4d4d4; font-weight: 900; color: #111; }
-            .detail .trade-subtotal td { background: #ededed; font-weight: 900; text-align: right; }
+            .detail th, .detail td { border: 1px solid #bdb9af; padding: 6px; font-size: 10px; line-height: 1.35; vertical-align: top; word-break: break-word; }
+            .detail thead th { background: #403c34; color: #fff; text-align: left; }
+            .detail .trade td { background: linear-gradient(to right, #514a3e, #e4e0d6); font-weight: 900; color: #fff; }
+            .detail .trade-subtotal td { background: #f0ede6; font-weight: 900; text-align: right; }
             .detail .amount { text-align: right; font-weight: 700; }
             .empty { border: 1px solid #bbb; padding: 24px; text-align: center; color: #666; font-size: 12px; }
             .totals { width: 100%; margin-top: 15px; border-collapse: collapse; }
-            .totals td { border: 1px solid #777; padding: 8px 10px; font-size: 11px; font-weight: 700; }
+            .totals td { border: 1px solid #bdb9af; padding: 8px 10px; font-size: 11px; font-weight: 700; }
             .totals td:last-child { width: 190px; text-align: right; }
-            .totals .grand td { background: #2f2f2f; color: #fff; font-size: 13px; font-weight: 900; }
+            .totals .grand td { background: #403c34; color: #fff; font-size: 13px; font-weight: 900; }
             .terms { margin-top: 15px; border-top: 2px solid #777; padding-top: 10px; }
             .terms h2 { margin: 0 0 6px; font-size: 12px; }
             .terms p { margin: 2px 0; font-size: 9.5px; line-height: 1.45; }
