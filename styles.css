@@ -179,11 +179,14 @@ html body.bg-cream { min-height: 100vh; background: var(--shell) !important; col
 .marked-result strong { display:flex; align-items:center; min-height:42px; padding:8px; border-radius:4px; background:var(--paper); color:#292524; }
 .marked-result input { min-width:0; width:100%; }
 .price-auto-reset { justify-self:start; font-size:12px; font-weight:500; text-decoration:underline; cursor:pointer; }
-.trade-space-picker { margin-bottom:14px; padding:10px 14px; border:1px solid var(--shell); border-radius:6px; background:var(--paper); }
+.trade-space-picker { margin-bottom:14px; padding:10px 14px; border:1px solid #5d584e; border-radius:6px; background:#45423c; }
 .trade-space-buttons,.trade-space-actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-.trade-space-picker button { border:1px solid var(--shell); border-radius:4px; padding:4px 10px; background:var(--paper); }
-.trade-space-picker button[aria-pressed="true"] { background:#444; color:#fff; }
-.trade-space-picker button:disabled:not([aria-pressed="true"]) { opacity:.45; }
+.trade-space-picker button { border:1px solid #81796c; border-radius:4px; padding:4px 10px; background:#514d45; }
+.trade-space-picker button[aria-pressed="true"] { background:#302e29; }
+.trial-workspace .trade-space-picker, .trial-workspace .trade-space-picker * { color:#fff !important; }
+.trade-space-picker button { color:#fff; }
+.trade-space-picker button:disabled:not([aria-pressed="true"]) { background:#45423c; }
+.trade-space-picker button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 .trade-space-actions { font-size:13px; }
 .estimate-audit { display:grid; gap:10px; }
 .audit-issue { border:1px solid var(--shell); border-radius:6px; padding:10px; background:var(--paper); }
